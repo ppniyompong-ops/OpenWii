@@ -47,12 +47,13 @@ const heldButtons = {};
 const heldPointers = new Map();
 
 function updateSteeringUi() {
-  els.btnPlus.dataset.steering = steeringMode === 'buttons' ? 'MODE: BUTTONS' : 'MODE: TILT';
-  els.btnPlus.setAttribute('aria-label', `Switch steering mode. Current mode: ${steeringMode}`);
+  els.btnPlus.dataset.steering = steeringMode === 'buttons' ? 'MODE: STICK' : 'MODE: TILT';
+  els.btnPlus.setAttribute('aria-label', `Switch steering mode. Current mode: ${steeringMode === 'buttons' ? 'analog thumbstick' : 'tilt'}`);
   document.body.classList.toggle('steering-buttons', steeringMode === 'buttons');
   $('wheel-guide').textContent = steeringMode === 'buttons'
-    ? 'BUTTON STEER · LEFT/RIGHT TO TURN · + SWITCHES MODE'
+    ? 'THUMBSTICK STEER · GAS AUTO · B ITEM · + SWITCHES MODE'
     : 'TILT STEER · HOLD SIDEWAYS · + SWITCHES MODE';
+  els.btnB.textContent = wheelMode && steeringMode === 'buttons' ? 'ITEM' : 'B';
 }
 function setSteeringMode(mode) {
   const next = mode === 'buttons' ? 'buttons' : 'tilt';
@@ -497,6 +498,7 @@ for (const dp of document.querySelectorAll('.dp')) {
 function clearWheelButtons() {
   for (const k of Object.keys(heldButtons)) delete heldButtons[k];
   heldPointers.clear();
+  resetStickVisual();
   if (socket.connected) socket.emit('command', { type: 'buttons', buttons: {} });
 }
 function layoutWheelRemote() {
@@ -526,6 +528,7 @@ function setWheelMode(on) {
   clearWheelButtons(); wheelMode = on;
   document.body.classList.toggle('wheel-mode', on);
   document.documentElement.classList.toggle('wheel-mode', on);
+  updateSteeringUi();
   els.sheet.classList.remove('open');
   if (on) { screen.orientation?.unlock?.(); layoutWheelRemote(); }
   else {
@@ -567,6 +570,48 @@ for (const [el, button] of wheelBindings) {
   };
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(event, release);
 }
+const stickSurface = $('stick-surface');
+const stickKnob = $('stick-knob');
+let stickPointer = null;
+function resetStickVisual() {
+  stickPointer = null;
+  if (stickKnob) {
+    stickKnob.style.setProperty('--stick-x', '0px');
+    stickKnob.style.setProperty('--stick-y', '0px');
+  }
+}
+function moveStick(e) {
+  if (!wheelMode || steeringMode !== 'buttons' || e.pointerId !== stickPointer) return;
+  const rect = stickSurface.getBoundingClientRect();
+  const radius = Math.min(rect.width, rect.height) * 0.34;
+  let x = (e.clientX - (rect.left + rect.width / 2)) / radius;
+  let y = (e.clientY - (rect.top + rect.height / 2)) / radius;
+  const length = Math.hypot(x, y);
+  if (length > 1) { x /= length; y /= length; }
+  const dead = 0.09;
+  const magnitude = Math.abs(x);
+  const normalized = magnitude <= dead ? 0 : (magnitude - dead) / (1 - dead);
+  heldButtons.steer = Math.sign(x) * normalized ** 1.2;
+  stickKnob.style.setProperty('--stick-x', `${x * radius}px`);
+  stickKnob.style.setProperty('--stick-y', `${y * radius}px`);
+  stickSurface.setAttribute('aria-valuenow', String(Math.round(heldButtons.steer * 100)));
+  if (socket.connected) socket.emit('command', { type: 'buttons', buttons: { ...heldButtons } });
+}
+stickSurface.addEventListener('pointerdown', e => {
+  if (!wheelMode || steeringMode !== 'buttons') return;
+  e.preventDefault();
+  stickPointer = e.pointerId;
+  stickSurface.setPointerCapture(e.pointerId);
+  phoneAudioUnlock();
+  moveStick(e);
+});
+stickSurface.addEventListener('pointermove', moveStick);
+function releaseStick(e) {
+  if (e.pointerId !== stickPointer) return;
+  heldButtons.steer = 0;
+  resetStickVisual();
+}
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) stickSurface.addEventListener(event, releaseStick);
 els.btnHome.addEventListener('pointerdown', e => {
   if (!wheelMode) return; e.preventDefault(); clearWheelButtons();
   socket.emit('command', { type: 'home' }); setWheelMode(false);

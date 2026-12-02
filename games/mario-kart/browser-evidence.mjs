@@ -199,8 +199,8 @@ try {
   const games = await page.request
     .get(base+"/api/games")
     .then((r) => r.json());
+  assert.equal(games.length, 1);
   assert.equal(games[0].slug, "mario-kart");
-  assert.equal(games[1].slug, "fruit-ninja");
   mark(
     "Launcher order",
     games.map((g) => g.slug),

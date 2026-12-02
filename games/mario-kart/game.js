@@ -382,6 +382,15 @@ const link = new GameLink({
     const now = performance.now();
     if (['steering-mode', 'buttons', 'button', 'button-up'].includes(cmd.type)) usingPhone = true;
     wheel.command(cmd, now);
+    if (cmd.type === 'buttons' && race?.state === 'ready') {
+      const steer = Number(cmd.buttons?.steer) || 0;
+      const direction = Math.abs(steer) < 0.25 ? 0 : Math.sign(steer);
+      if (!direction) menuStickDirection = 0;
+      else if (direction !== menuStickDirection) {
+        menuStickDirection = direction;
+        navigateDriver(direction < 0 ? 'left' : 'right');
+      }
+    }
     if (cmd.type === "home") {
       audio.ui('cancel').then(()=>setTimeout(()=>location.href="/",100));
       return;
@@ -469,21 +478,15 @@ function onEvent(e) {
   }
   if (e.type === "coin") burst(race.player, 10, "#ffdf46");
 }
-let starting = false, driverConfirmed = false;
-function setDriverConfirmed(value) {
-  driverConfirmed = value;
-  $('intro').classList.toggle('driver-confirmed',value);
-  document.querySelector('.intro-copy').textContent = value ? 'Choose race length · Turn your phone sideways' : 'Choose your driver';
-  $('start').innerHTML = value ? 'Start Race <span>② OK</span>' : 'Confirm Driver <span>② OK</span>';
-  $('menu-hint').textContent = value ? '← → Race length · ② Start Race · ① Change driver' : 'Crosspad to choose · ② Confirm driver';
-}
+let starting = false;
+let menuStickDirection = 0;
 function cancelDriver() {
-  if(driverConfirmed){setDriverConfirmed(false);audio.ui('cancel');}
+  audio.ui('cancel');
 }
 function chooseDriver(index) {
   if (race.state !== 'ready' || starting) return;
   const c=CHARACTERS[(index+CHARACTERS.length)%CHARACTERS.length];
-  selected=c.id;setDriverConfirmed(false);
+  selected=c.id;
   document.querySelectorAll('.character').forEach((el,i)=>{
     el.classList.toggle('selected',CHARACTERS[i].id===selected);
     el.setAttribute('aria-pressed',String(CHARACTERS[i].id===selected));
@@ -511,21 +514,19 @@ for (const button of document.querySelectorAll('[data-laps]')) {
 }
 syncLapOptions();
 function navigateDriver(direction) {
-  if (driverConfirmed) {
-    if (direction === 'left' || direction === 'right') selectLaps(selectedLaps === 1 ? 3 : 1);
-    return;
-  }
   const index=CHARACTERS.findIndex(c=>c.id===selected);
   const step={left:-1,right:1,up:-4,down:4}[direction];
   chooseDriver(index+step);
 }
-async function begin() {
+function begin() {
   if (starting) return;
   starting = true;
   const button = $("start"), label = button.innerHTML;
   button.disabled = true;
-  button.textContent = "LOADING…";
-  await audio.ui('start');
+  button.textContent = "STARTING…";
+  // Audio sample decoding may take seconds on mobile. Never make it a
+  // prerequisite for starting the race after the user's tap.
+  void audio.ui('start').catch(() => {});
   starting = false;
   button.disabled = false;
   button.innerHTML = label;
@@ -544,8 +545,7 @@ function confirm() {
     return;
   }
   if (race.state === 'ready') {
-    if (!driverConfirmed) {setDriverConfirmed(true);audio.ui('confirm');}
-    else begin();
+    begin();
   }
   else if (race.state === "results" && resultsPresentation?.done) {
     constructRace();

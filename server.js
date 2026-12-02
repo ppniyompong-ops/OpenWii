@@ -33,7 +33,10 @@ const app = express();
 // freshness on module scripts otherwise happily serves a stale game.js.
 const NO_CACHE = { setHeaders: (res) => res.set('Cache-Control', 'no-cache') };
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], ...NO_CACHE }));
-app.use('/games', express.static(GAMES_DIR, { extensions: ['html'], ...NO_CACHE }));
+app.use('/games', (req, res, next) => {
+  if (req.path !== '/mario-kart' && !req.path.startsWith('/mario-kart/')) return res.sendStatus(404);
+  next();
+}, express.static(GAMES_DIR, { extensions: ['html'], ...NO_CACHE }));
 // The shared motion engine, imported directly by games as ES modules.
 app.use('/core', express.static(path.join(__dirname, 'core'), NO_CACHE));
 // Three.js straight from node_modules — no build step, no bundler.
@@ -61,7 +64,7 @@ function listGames() {
   }
 
   return entries
-    .filter((e) => e.isDirectory() && fs.existsSync(path.join(GAMES_DIR, e.name, 'index.html')))
+    .filter((e) => e.isDirectory() && e.name === 'mario-kart' && fs.existsSync(path.join(GAMES_DIR, e.name, 'index.html')))
     .map((e) => {
       const meta = { title: e.name, tagline: '', emoji: '🎮' };
       try {

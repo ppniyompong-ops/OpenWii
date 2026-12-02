@@ -4,9 +4,9 @@ import {
   trayRead,
   SteerFilter,
   STEER_FULL,
-} from "../alien-attack/logic.js";
+} from "./steering.js";
 import { clamp } from "./track.js";
-/** Thin safety envelope around Alien Attack's proven, device-pinned mapping. */
+/** Thin safety envelope around the device-pinned tray steering mapping. */
 export class WheelInput {
   constructor({ invert = false } = {}) {
     this.invert = invert;
@@ -28,7 +28,7 @@ export class WheelInput {
     this.stable = [];
     this.value = 0;
     this.armed = this.steeringMode === "buttons";
-    this.status = this.steeringMode === "buttons" ? "Button steering ready" : "Hold the wheel level";
+    this.status = this.steeringMode === "buttons" ? "Thumbstick ready · gas automatic" : "Hold the wheel level";
   }
   release() {
     this.buttons = {};
@@ -90,13 +90,15 @@ export class WheelInput {
     this.buttons = Object.fromEntries(
       ["A", "B", "1", "2", "up", "down", "left", "right"].map((k) => [k, buttons[k] === true]),
     );
+    const steer = Number(buttons.steer);
+    this.buttons.steer = Number.isFinite(steer) ? clamp(steer, -1, 1) : null;
     this.lastButtonsAt = now;
   }
   command(cmd, now) {
     if (cmd.type === "steering-mode") {
       this.steeringMode = cmd.mode === "buttons" ? "buttons" : "tilt";
       this.armed = this.steeringMode === "buttons" || !!this.ref;
-      this.status = this.steeringMode === "buttons" ? "Button steering ready" : this.ref ? "Wheel ready" : "Hold the wheel level";
+      this.status = this.steeringMode === "buttons" ? "Thumbstick ready · gas automatic" : this.ref ? "Wheel ready" : "Hold the wheel level";
     }
     if (cmd.type === "buttons") this.setButtons(cmd.buttons, now);
     if (cmd.type === "button" && cmd.button) {
@@ -117,19 +119,20 @@ export class WheelInput {
       this.armed = false;
     }
     const b = buttonsLive ? this.buttons : {};
-    const buttonSteer = Number(!!b.right) - Number(!!b.left);
+    const dpadSteer = Number(!!b.right) - Number(!!b.left);
+    const buttonSteer = dpadSteer || (Number.isFinite(b.steer) ? b.steer : 0);
     const steeringLive = this.steeringMode === "buttons" ? buttonsLive : live;
     return {
       steer: this.steeringMode === "buttons"
         ? (buttonsLive ? buttonSteer : 0)
         : (live && this.armed ? this.value : 0),
-      gas: !!b["2"],
+      gas: this.steeringMode === "buttons" || !!b["2"],
       brake: !!b["1"],
       drift: !!b.A,
-      item: this.steeringMode === "buttons" ? !!b.up : !!b.right,
+      item: this.steeringMode === "buttons" ? (!!b.up || !!b.B) : !!b.right,
       live: steeringLive,
       status: steeringLive ? this.status : this.steeringMode === "buttons"
-        ? "Press a button · keyboard available"
+        ? "Use thumbstick to steer · gas automatic"
         : "Wheel signal lost · keyboard available",
     };
   }
