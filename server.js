@@ -88,7 +88,11 @@ const server = tls ? https.createServer(tls, app) : http.createServer(app);
 const scheme = tls ? 'https' : 'http';
 
 const lanIp = localAddresses()[0] || 'localhost';
-const controllerUrl = `${scheme}://${lanIp}:${PORT}/controller`;
+const externalUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL;
+const publicBaseUrl = externalUrl ? new URL(externalUrl).origin : null;
+const controllerUrl = publicBaseUrl
+  ? `${publicBaseUrl}/controller`
+  : `${scheme}://${lanIp}:${PORT}/controller`;
 
 // The PC client fetches this to render a scannable join code.
 app.get('/api/pairing', async (_req, res) => {
@@ -228,14 +232,16 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`\n${line}`);
   console.log('  🕹  OpenWii — your phone is the remote');
   console.log(line);
-  console.log(`  Launcher      ${scheme}://localhost:${PORT}/`);
+  console.log(`  Launcher      ${publicBaseUrl || `${scheme}://localhost:${PORT}/`}`);
   console.log(`  Phone remote  ${controllerUrl}`);
   const games = listGames();
   console.log(`\n  ${games.length} game${games.length === 1 ? '' : 's'}:`);
   for (const g of games) console.log(`    ${g.emoji}  ${g.title}  →  ${g.url}`);
-  if (!tls) {
+  if (!tls && !publicBaseUrl) {
     console.log('\n  ⚠  Running plain HTTP. Phone sensors will NOT work off');
     console.log('     localhost — browsers gate the IMU behind a secure context.');
+  } else if (!tls) {
+    console.log('\n  🔒  HTTPS is provided by the public tunnel.');
   } else {
     console.log('\n  ⚠  Self-signed cert: the phone will show a warning once.');
     console.log('     Tap Advanced → Proceed. Sensors need HTTPS to unlock.');

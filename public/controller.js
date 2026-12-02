@@ -17,10 +17,18 @@
 
 const socket = io({ transports: ['websocket', 'polling'] });
 
+// Keep the remote fixed in place on iOS: block Safari's pinch-zoom gestures,
+// long-press callout, and accidental text selection while buttons are held.
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+}
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('selectstart', (e) => e.preventDefault());
+
 const $ = (id) => document.getElementById(id);
 const els = {
   net: $('net'), dotNet: $('dot-net'), hz: $('hz'), player: $('player'),
-  gate: $('gate'), enable: $('enable'),
+  gate: $('gate'), enable: $('enable'), buttonsOnly: $('buttons-only'),
   remote: $('remote'), stage: $('stage'),
   btnA: $('btn-a'), btnB: $('btn-b'),
   btnHome: $('btn-home'), btnMinus: $('btn-minus'), btnPlus: $('btn-plus'),
@@ -34,8 +42,27 @@ let enabledAt = 0;   // when the user granted sensor permission
 let gameConnected = false;
 let wheelMode = false;
 let wheelModeUntil = 0;
+let steeringMode = localStorage.getItem('openwii.steeringMode') === 'buttons' ? 'buttons' : 'tilt';
 const heldButtons = {};
 const heldPointers = new Map();
+
+function updateSteeringUi() {
+  els.btnPlus.dataset.steering = steeringMode === 'buttons' ? 'MODE: BUTTONS' : 'MODE: TILT';
+  els.btnPlus.setAttribute('aria-label', `Switch steering mode. Current mode: ${steeringMode}`);
+  document.body.classList.toggle('steering-buttons', steeringMode === 'buttons');
+  $('wheel-guide').textContent = steeringMode === 'buttons'
+    ? 'BUTTON STEER · LEFT/RIGHT TO TURN · + SWITCHES MODE'
+    : 'TILT STEER · HOLD SIDEWAYS · + SWITCHES MODE';
+}
+function setSteeringMode(mode) {
+  const next = mode === 'buttons' ? 'buttons' : 'tilt';
+  if (next === 'tilt' && !streaming) { activateMotion(); return; }
+  steeringMode = next;
+  localStorage.setItem('openwii.steeringMode', steeringMode);
+  updateSteeringUi();
+  if (socket.connected && wheelMode) socket.emit('command', { type: 'steering-mode', mode: steeringMode });
+}
+updateSteeringUi();
 
 // ── Haptics + the remote's little speaker ──────────────────────────────────
 const buzz = (pattern) => { if (navigator.vibrate) navigator.vibrate(pattern); };
@@ -404,12 +431,13 @@ async function lockUpright() {
   } catch { /* unsupported (iOS) or denied — the phone's own lock still works */ }
 }
 
-els.enable.addEventListener('click', async () => {
+async function activateMotion() {
   els.enable.disabled = true;
   phoneAudioUnlock();
   try {
     await requestSensors();
     streaming = true;
+    setSteeringMode('tilt');
     enabledAt = performance.now();
     els.gate.classList.add('hide');
     els.remote.classList.remove('asleep');
@@ -423,6 +451,16 @@ els.enable.addEventListener('click', async () => {
     els.enable.disabled = false;
     setNet(err.message, 'err');
   }
+}
+els.enable.addEventListener('click', activateMotion);
+
+els.buttonsOnly.addEventListener('click', () => {
+  phoneAudioUnlock();
+  setSteeringMode('buttons');
+  els.gate.classList.add('hide');
+  els.remote.classList.remove('asleep');
+  keepAwake();
+  lockUpright();
 });
 
 // ── The remote's buttons ───────────────────────────────────────────────────
@@ -431,7 +469,7 @@ els.enable.addEventListener('click', async () => {
 function onPress(el, fn, pattern = 10) {
   el.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    if (wheelMode && el !== els.power) return;
+    if (wheelMode && el !== els.power && el !== els.btnPlus) return;
     buzz(pattern);
     fn();
   });
@@ -443,7 +481,10 @@ onPress(els.btnB, () => socket.emit('command', { type: 'button', button: 'B' }),
 // HOME does what it did on the console: back to the menu.
 onPress(els.btnHome, () => socket.emit('command', { type: 'button', button: 'B' }), 10);
 onPress(els.btnMinus, () => socket.emit('command', { type: 'speed', factor: 1 / 1.12 }), 6);
-onPress(els.btnPlus, () => socket.emit('command', { type: 'speed', factor: 1.12 }), 6);
+onPress(els.btnPlus, () => {
+  if (wheelMode) setSteeringMode(steeringMode === 'tilt' ? 'buttons' : 'tilt');
+  else socket.emit('command', { type: 'speed', factor: 1.12 });
+}, 6);
 onPress(els.btn1, () => socket.emit('command', { type: 'recentre' }), 8);
 onPress(els.btn2, () => els.sheet.classList.toggle('open'), 8);
 onPress(els.power, () => speakerTalk(250), [5, 30, 10]);
@@ -496,6 +537,7 @@ function setWheelMode(on) {
 socket.on('feedback', msg => {
   if (msg.type === 'controller-profile' && msg.profile === 'wheel') {
     wheelModeUntil = performance.now() + 2500; setWheelMode(true);
+    if (socket.connected) socket.emit('command', { type: 'steering-mode', mode: steeringMode });
   }
   if (msg.type === 'controller-profile' && msg.profile === 'default') setWheelMode(false);
 });

@@ -380,6 +380,7 @@ const link = new GameLink({
   onCommand: (cmd, slot) => {
     if (slot !== 0) return;
     const now = performance.now();
+    if (['steering-mode', 'buttons', 'button', 'button-up'].includes(cmd.type)) usingPhone = true;
     wheel.command(cmd, now);
     if (cmd.type === "home") {
       audio.ui('cancel').then(()=>setTimeout(()=>location.href="/",100));
@@ -396,7 +397,10 @@ const link = new GameLink({
       if (race.state === 'ready') {
         if (['left','right','up','down'].includes(cmd.button)) navigateDriver(cmd.menuDirection || cmd.button);
         if (cmd.button === '1') cancelDriver();
-      } else if (cmd.button === 'right' && !paused) itemPulse = true;
+      } else if (!paused && (
+        (wheel.steeringMode === 'buttons' && cmd.button === 'up')
+        || (wheel.steeringMode !== 'buttons' && cmd.button === 'right')
+      )) itemPulse = true;
     }
   },
   onPresence: (p) => {

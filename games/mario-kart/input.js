@@ -16,6 +16,7 @@ export class WheelInput {
     this.lastButtonsAt = -Infinity;
     this.value = 0;
     this.buttons = {};
+    this.steeringMode = "tilt";
     this.stable = [];
     this.lastAxes = null;
     this.status = "Hold the wheel level";
@@ -26,8 +27,8 @@ export class WheelInput {
     this.filter = new SteerFilter();
     this.stable = [];
     this.value = 0;
-    this.armed = false;
-    this.status = "Hold the wheel level";
+    this.armed = this.steeringMode === "buttons";
+    this.status = this.steeringMode === "buttons" ? "Button steering ready" : "Hold the wheel level";
   }
   release() {
     this.buttons = {};
@@ -92,6 +93,11 @@ export class WheelInput {
     this.lastButtonsAt = now;
   }
   command(cmd, now) {
+    if (cmd.type === "steering-mode") {
+      this.steeringMode = cmd.mode === "buttons" ? "buttons" : "tilt";
+      this.armed = this.steeringMode === "buttons" || !!this.ref;
+      this.status = this.steeringMode === "buttons" ? "Button steering ready" : this.ref ? "Wheel ready" : "Hold the wheel level";
+    }
     if (cmd.type === "buttons") this.setButtons(cmd.buttons, now);
     if (cmd.type === "button" && cmd.button) {
       this.buttons[cmd.button] = cmd.pressed !== false;
@@ -106,19 +112,25 @@ export class WheelInput {
     const live = now - this.lastAt < 450,
       buttonsLive = now - this.lastButtonsAt < 650;
     // Packet loss cannot leave gas/drift stuck, even if no disconnect event arrives.
-    if (!live) {
+    if (!live && this.steeringMode === "tilt") {
       this.value = 0;
       this.armed = false;
     }
     const b = buttonsLive ? this.buttons : {};
+    const buttonSteer = Number(!!b.right) - Number(!!b.left);
+    const steeringLive = this.steeringMode === "buttons" ? buttonsLive : live;
     return {
-      steer: live && this.armed ? this.value : 0,
+      steer: this.steeringMode === "buttons"
+        ? (buttonsLive ? buttonSteer : 0)
+        : (live && this.armed ? this.value : 0),
       gas: !!b["2"],
       brake: !!b["1"],
       drift: !!b.A,
-      item: !!b.right,
-      live,
-      status: live ? this.status : "Wheel signal lost · keyboard available",
+      item: this.steeringMode === "buttons" ? !!b.up : !!b.right,
+      live: steeringLive,
+      status: steeringLive ? this.status : this.steeringMode === "buttons"
+        ? "Press a button · keyboard available"
+        : "Wheel signal lost · keyboard available",
     };
   }
 }

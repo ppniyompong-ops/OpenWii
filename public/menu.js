@@ -936,12 +936,24 @@ function step(now, dt) {
 
 // ── Input fallbacks (desk testing without a phone) ─────────────────────────
 const mouse = { x: 0.5, y: 0.5, active: false };
-window.addEventListener('mousemove', (e) => {
+function updateMousePointer(e) {
   mouse.x = e.clientX / window.innerWidth;
   mouse.y = e.clientY / window.innerHeight;
   mouse.active = true;
+}
+window.addEventListener('mousemove', updateMousePointer);
+window.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse') updateMousePointer(e);
 });
-window.addEventListener('pointerdown', () => { ensureAudio(); pressA(); });
+window.addEventListener('pointerdown', (e) => {
+  ensureAudio();
+  updateMousePointer(e);
+  // Touchscreens do not necessarily emit mousemove. Set the hovered item from
+  // the touch position before pressing A so a tap selects the tile it hit.
+  const point = toWorld(mouse.x, mouse.y);
+  inputFor(0).hover = hitTest(point.x, point.y);
+  pressA();
+});
 window.addEventListener('keydown', (e) => {
   ensureAudio();
   if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); pressA(); }

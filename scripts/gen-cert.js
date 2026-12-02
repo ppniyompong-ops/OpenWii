@@ -10,6 +10,7 @@
  */
 
 const { execFileSync } = require('child_process');
+const { X509Certificate } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -31,18 +32,26 @@ function localAddresses() {
 
 /** Does the existing cert still cover every address we're about to serve on? */
 function certCoversCurrentIps(quiet) {
+  let text;
   try {
-    const text = execFileSync('openssl', ['x509', '-in', CRT_PATH, '-noout', '-ext', 'subjectAltName'], {
+    text = execFileSync('openssl', ['x509', '-in', CRT_PATH, '-noout', '-ext', 'subjectAltName'], {
       encoding: 'utf8',
     });
-    const missing = localAddresses().filter((ip) => !text.includes(ip));
-    if (missing.length && !quiet) {
-      console.log(`[cert] regenerating — cert predates current address ${missing.join(', ')}`);
-    }
-    return missing.length === 0;
   } catch {
-    return false;
+    // Node can inspect SANs without a separate OpenSSL executable. This keeps
+    // an existing certificate usable on Windows installations where OpenSSL
+    // is not available on PATH.
+    try {
+      text = new X509Certificate(fs.readFileSync(CRT_PATH)).subjectAltName || '';
+    } catch {
+      return false;
+    }
   }
+  const missing = localAddresses().filter((ip) => !text.includes(ip));
+  if (missing.length && !quiet) {
+    console.log(`[cert] regenerating — cert predates current address ${missing.join(', ')}`);
+  }
+  return missing.length === 0;
 }
 
 function ensureCert({ quiet = false } = {}) {

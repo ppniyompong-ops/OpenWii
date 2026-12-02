@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: openwii
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node scripts/start-render.js
+    healthCheckPath: /api/games
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
