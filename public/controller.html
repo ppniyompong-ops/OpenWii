@@ -272,10 +272,7 @@
 
 /* Wheel profile: large, separated multi-touch pedals with clear Wii labels. */
 #wheel-guide { display:none; }
-.wheel-mode.steering-buttons #dpad .dp.u { left:0;top:32.8%;right:auto;bottom:auto;border-radius:10px 0 0 10px; }
-.wheel-mode.steering-buttons #dpad .dp.d { left:auto;top:32.8%;right:0;bottom:auto;border-radius:0 10px 10px 0; }
-.wheel-mode.steering-buttons #dpad .dp.l { left:32.8%;top:0;right:auto;bottom:auto;border-radius:10px 10px 0 0; }
-.wheel-mode.steering-buttons #dpad .dp.r { left:32.8%;top:auto;right:auto;bottom:0;border-radius:0 0 10px 10px; }
+.wheel-mode.steering-buttons #dpad { transform:rotate(90deg); }
 .wheel-mode.steering-buttons #ones .num { width:clamp(56px,8vh,76px);height:clamp(56px,8vh,76px);font-size:25px; }
 .wheel-mode.steering-buttons.wheel-tablet #ones .num { width:76px;height:76px;font-size:28px; }
 html.wheel-mode, html.wheel-mode body {background:#10141c;color-scheme:dark;}
@@ -295,7 +292,7 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
 .wheel-mode #btn-1::after {content:'BRAKE';}
 .wheel-mode #btn-2::after {content:'GAS / OK';white-space:nowrap;}
 .wheel-mode:not(.steering-buttons) .dp.r::before {content:'ITEM';position:absolute;left:calc(100% + 6px);top:50%;transform:translateY(-50%);font:700 10px system-ui;color:#526c82;}
-.wheel-mode.steering-buttons .dp.u::before {content:'ITEM';position:absolute;right:calc(100% + 6px);top:50%;transform:translateY(-50%);font:700 10px system-ui;color:#526c82;}
+.wheel-mode.steering-buttons .dp.u::before {content:'ITEM';position:absolute;right:calc(100% + 6px);top:50%;transform:translateY(-50%) rotate(-90deg);font:700 10px system-ui;color:#526c82;}
 .wheel-mode.steering-buttons #btn-1::after,.wheel-mode.steering-buttons #btn-2::after {position:absolute;left:calc(100% + 7px);top:50%;transform:translateY(-50%);font:700 10px system-ui;color:#526c82;white-space:nowrap;}
 .wheel-mode.steering-buttons #btn-1::after {content:'BRAKE';}
 .wheel-mode.steering-buttons #btn-2::after {content:'GAS / START';}
