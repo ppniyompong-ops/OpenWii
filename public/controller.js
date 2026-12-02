@@ -31,6 +31,7 @@ const els = {
   gate: $('gate'), enable: $('enable'), buttonsOnly: $('buttons-only'),
   remote: $('remote'), stage: $('stage'),
   btnA: $('btn-a'), btnB: $('btn-b'),
+  steerLeft: $('steer-left'), steerRight: $('steer-right'), useItem: $('use-item'),
   btnHome: $('btn-home'), btnMinus: $('btn-minus'), btnPlus: $('btn-plus'),
   btn1: $('btn-1'), btn2: $('btn-2'), power: $('power'),
   speaker: $('speaker'), leds: $('leds'), sheet: $('sheet'),
@@ -53,7 +54,7 @@ function updateSteeringUi() {
   els.btn1.setAttribute('aria-label', wheelMode && steeringMode === 'buttons' ? 'Brake' : 'Re-centre pointer');
   els.btn2.setAttribute('aria-label', wheelMode ? 'Accelerate or start' : 'Show remote status');
   $('wheel-guide').textContent = steeringMode === 'buttons'
-    ? 'TOP/BOTTOM STEER · HOLD 2 GAS · 1 BRAKE · + SWITCHES MODE'
+    ? 'LEFT/RIGHT STEER · ITEM BUTTON · HOLD 2 GAS · 1 BRAKE · + SWITCHES MODE'
     : 'TILT STEER · HOLD SIDEWAYS · + SWITCHES MODE';
 }
 function setSteeringMode(mode) {
@@ -545,6 +546,7 @@ socket.on('feedback', msg => {
   if (msg.type === 'controller-profile' && msg.profile === 'default') setWheelMode(false);
 });
 const wheelBindings = [[els.btnA, 'A'], [els.btnB, 'B'], [els.btn1, '1'], [els.btn2, '2'],
+  [els.steerLeft, 'left'], [els.steerRight, 'right'], [els.useItem, 'B'],
   [document.querySelector('.dp.u'), 'up'], [document.querySelector('.dp.d'), 'down'],
   [document.querySelector('.dp.l'), 'left'], [document.querySelector('.dp.r'), 'right']];
 for (const [el, button] of wheelBindings) {
@@ -555,7 +557,9 @@ for (const [el, button] of wheelBindings) {
     // Read the rendered crosspad, so menu directions follow the screen at
     // either rotation. Keep physical button identities for racing controls.
     let menuDirection;
-    if (['up','down','left','right'].includes(button)) {
+    if (el === els.steerLeft || el === els.steerRight) {
+      menuDirection = button;
+    } else if (['up','down','left','right'].includes(button)) {
       const b=el.getBoundingClientRect(), d=document.getElementById('dpad').getBoundingClientRect();
       const x=b.x+b.width/2-d.x-d.width/2, y=b.y+b.height/2-d.y-d.height/2;
       menuDirection=Math.abs(x)>Math.abs(y)?(x<0?'left':'right'):(y<0?'up':'down');

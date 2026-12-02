@@ -28,7 +28,7 @@ export class WheelInput {
     this.stable = [];
     this.value = 0;
     this.armed = this.steeringMode === "buttons";
-    this.status = this.steeringMode === "buttons" ? "Thumbstick ready · gas automatic" : "Hold the wheel level";
+    this.status = this.steeringMode === "buttons" ? "Left/right buttons ready · hold 2 for gas" : "Hold the wheel level";
   }
   release() {
     this.buttons = {};
@@ -96,7 +96,7 @@ export class WheelInput {
     if (cmd.type === "steering-mode") {
       this.steeringMode = cmd.mode === "buttons" ? "buttons" : "tilt";
       this.armed = this.steeringMode === "buttons" || !!this.ref;
-      this.status = this.steeringMode === "buttons" ? "Thumbstick ready · gas automatic" : this.ref ? "Wheel ready" : "Hold the wheel level";
+      this.status = this.steeringMode === "buttons" ? "Left/right buttons ready · hold 2 for gas" : this.ref ? "Wheel ready" : "Hold the wheel level";
     }
     if (cmd.type === "buttons") this.setButtons(cmd.buttons, now);
     if (cmd.type === "button" && cmd.button) {
@@ -129,7 +129,7 @@ export class WheelInput {
       item: this.steeringMode === "buttons" ? (!!b.up || !!b.B) : !!b.right,
       live: steeringLive,
       status: steeringLive ? this.status : this.steeringMode === "buttons"
-        ? "Press top/bottom to steer · hold 2 for gas"
+        ? "Press left/right to steer · hold 2 for gas"
         : "Wheel signal lost · keyboard available",
     };
   }

@@ -272,7 +272,19 @@
 
 /* Wheel profile: large, separated multi-touch pedals with clear Wii labels. */
 #wheel-guide { display:none; }
-.wheel-mode.steering-buttons #dpad { transform:rotate(90deg); }
+.wheel-mode.steering-buttons #dpad { display:none; }
+.steering-controls { display:none; width:100%; flex:none; gap:9px; justify-content:center; }
+.wheel-mode.steering-buttons .steering-controls { display:flex; }
+.steering-control { flex:1; min-width:0; height:clamp(68px,12vh,96px); border-radius:16px;
+  border:1px solid #42556a; color:#edf5fc; font-size:31px; font-weight:800;
+  background:linear-gradient(165deg,#34485d,#202d3c); box-shadow:0 5px 12px #0006,inset 0 1px #ffffff22;
+  touch-action:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+.steering-control:active { transform:scale(.96);filter:brightness(1.25); }
+.steering-control small { color:#c1d4e5; font:800 10px system-ui; letter-spacing:.08em; }
+#use-item { background:linear-gradient(165deg,#bd7d25,#704313);border-color:#e5b35f;font-size:18px; }
+.wheel-mode.steering-buttons #btn-b,
+.wheel-mode.steering-buttons #btn-a + .sp,
+.wheel-mode.steering-buttons #btn-b + .sp { display:none; }
 .wheel-mode.steering-buttons #ones .num { width:clamp(56px,8vh,76px);height:clamp(56px,8vh,76px);font-size:25px; }
 .wheel-mode.steering-buttons.wheel-tablet #ones .num { width:76px;height:76px;font-size:28px; }
 html.wheel-mode, html.wheel-mode body {background:#10141c;color-scheme:dark;}
@@ -292,7 +304,6 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
 .wheel-mode #btn-1::after {content:'BRAKE';}
 .wheel-mode #btn-2::after {content:'GAS / OK';white-space:nowrap;}
 .wheel-mode:not(.steering-buttons) .dp.r::before {content:'ITEM';position:absolute;left:calc(100% + 6px);top:50%;transform:translateY(-50%);font:700 10px system-ui;color:#526c82;}
-.wheel-mode.steering-buttons .dp.u::before {content:'ITEM';position:absolute;right:calc(100% + 6px);top:50%;transform:translateY(-50%) rotate(-90deg);font:700 10px system-ui;color:#526c82;}
 .wheel-mode.steering-buttons #btn-1::after,.wheel-mode.steering-buttons #btn-2::after {position:absolute;left:calc(100% + 7px);top:50%;transform:translateY(-50%);font:700 10px system-ui;color:#526c82;white-space:nowrap;}
 .wheel-mode.steering-buttons #btn-1::after {content:'BRAKE';}
 .wheel-mode.steering-buttons #btn-2::after {content:'GAS / START';}
@@ -316,6 +327,12 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
         <span class="dp c"></span>
         <button class="dp r" aria-label="right"></button>
         <button class="dp d" aria-label="down"></button>
+      </div>
+
+      <div id="steering-controls" class="steering-controls" aria-label="Race controls">
+        <button type="button" class="steering-control" id="steer-left" aria-label="Steer left">◀<small>LEFT</small></button>
+        <button type="button" class="steering-control" id="use-item" aria-label="Use item">USE<small>ITEM</small></button>
+        <button type="button" class="steering-control" id="steer-right" aria-label="Steer right">▶<small>RIGHT</small></button>
       </div>
 
       <div class="sp"></div>
