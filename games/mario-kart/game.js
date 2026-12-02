@@ -382,15 +382,6 @@ const link = new GameLink({
     const now = performance.now();
     if (['steering-mode', 'buttons', 'button', 'button-up'].includes(cmd.type)) usingPhone = true;
     wheel.command(cmd, now);
-    if (cmd.type === 'buttons' && race?.state === 'ready') {
-      const steer = Number(cmd.buttons?.steer) || 0;
-      const direction = Math.abs(steer) < 0.25 ? 0 : Math.sign(steer);
-      if (!direction) menuStickDirection = 0;
-      else if (direction !== menuStickDirection) {
-        menuStickDirection = direction;
-        navigateDriver(direction < 0 ? 'left' : 'right');
-      }
-    }
     if (cmd.type === "home") {
       audio.ui('cancel').then(()=>setTimeout(()=>location.href="/",100));
       return;
@@ -479,7 +470,6 @@ function onEvent(e) {
   if (e.type === "coin") burst(race.player, 10, "#ffdf46");
 }
 let starting = false;
-let menuStickDirection = 0;
 function cancelDriver() {
   audio.ui('cancel');
 }

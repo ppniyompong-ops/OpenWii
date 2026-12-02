@@ -90,8 +90,6 @@ export class WheelInput {
     this.buttons = Object.fromEntries(
       ["A", "B", "1", "2", "up", "down", "left", "right"].map((k) => [k, buttons[k] === true]),
     );
-    const steer = Number(buttons.steer);
-    this.buttons.steer = Number.isFinite(steer) ? clamp(steer, -1, 1) : null;
     this.lastButtonsAt = now;
   }
   command(cmd, now) {
@@ -119,20 +117,19 @@ export class WheelInput {
       this.armed = false;
     }
     const b = buttonsLive ? this.buttons : {};
-    const dpadSteer = Number(!!b.right) - Number(!!b.left);
-    const buttonSteer = dpadSteer || (Number.isFinite(b.steer) ? b.steer : 0);
+    const buttonSteer = Number(!!b.right) - Number(!!b.left);
     const steeringLive = this.steeringMode === "buttons" ? buttonsLive : live;
     return {
       steer: this.steeringMode === "buttons"
         ? (buttonsLive ? buttonSteer : 0)
         : (live && this.armed ? this.value : 0),
-      gas: this.steeringMode === "buttons" || !!b["2"],
+      gas: !!b["2"],
       brake: !!b["1"],
       drift: !!b.A,
       item: this.steeringMode === "buttons" ? (!!b.up || !!b.B) : !!b.right,
       live: steeringLive,
       status: steeringLive ? this.status : this.steeringMode === "buttons"
-        ? "Use thumbstick to steer · gas automatic"
+        ? "Press top/bottom to steer · hold 2 for gas"
         : "Wheel signal lost · keyboard available",
     };
   }
