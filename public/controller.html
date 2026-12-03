@@ -274,12 +274,6 @@
 #wheel-guide { display:none; }
 .wheel-mode.steering-buttons #dpad { display:none; }
 .wheel-mode #stick-face { display:none; }
-.drive-stick {display:none;}
-.wheel-mode #drive-stick {display:grid;width:min(52vw,220px);aspect-ratio:1;flex:none;}
-.wheel-mode #dpad {display:none;}
-.wheel-mode .steering-controls {display:flex;}
-.wheel-mode #btn-1 {display:none;}
-.wheel-mode #btn-2 {width:clamp(60px,10vh,84px);height:clamp(60px,10vh,84px);}
 .steering-controls { display:none; width:100%; flex:none; gap:9px; justify-content:center; }
 .wheel-mode.steering-buttons .steering-controls { display:flex; }
 .steering-control { flex:1; min-width:0; height:clamp(68px,12vh,96px); border-radius:16px;
@@ -289,6 +283,7 @@
 .steering-control:active { transform:scale(.96);filter:brightness(1.25); }
 .steering-control small { color:#c1d4e5; font:800 10px system-ui; letter-spacing:.08em; }
 #use-item { background:linear-gradient(165deg,#bd7d25,#704313);border-color:#e5b35f;font-size:18px; }
+.wheel-mode.steering-buttons #btn-b,
 .wheel-mode.steering-buttons #btn-a + .sp,
 .wheel-mode.steering-buttons #btn-b + .sp { display:none; }
 .wheel-mode.steering-buttons #ones .num { width:clamp(56px,8vh,76px);height:clamp(56px,8vh,76px);font-size:25px; }
@@ -297,25 +292,34 @@
    race controls stack in the middle for easy thumb reach. */
 .wheel-mode.wheel-landscape #app {left:0;top:0;width:100%;height:100%;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));transform:none;}
 .wheel-mode.wheel-landscape #stage {width:100%;min-height:0;}
-.wheel-mode.wheel-landscape #remote {width:min(96vw,1100px);height:min(92dvh,760px);max-height:none;min-height:0;margin:auto;padding:clamp(10px,2vh,22px) clamp(12px,3vw,42px);display:grid;grid-template-columns:minmax(130px,1.1fr) repeat(3,minmax(88px,1fr));grid-template-rows:repeat(3,minmax(0,1fr));column-gap:clamp(10px,2.4vw,34px);row-gap:clamp(5px,1.2vh,12px);align-items:stretch;background:linear-gradient(160deg,#e9eef3 0%,#cbd5df 48%,#b9c5d1 100%);border:1px solid #f3f6fa;border-radius:clamp(28px,6vw,42px);box-shadow:0 22px 54px #0008,inset 0 2px 0 #fff,inset 0 -12px 28px #64728225;color:#111;}
+.wheel-mode.wheel-landscape #remote {width:min(96vw,1100px);height:min(92dvh,760px);max-height:none;min-height:0;margin:auto;padding:clamp(10px,2vh,22px) clamp(12px,3vw,42px);display:grid;grid-template-columns:minmax(82px,1fr) minmax(190px,1.05fr) minmax(82px,1fr);grid-template-rows:repeat(4,minmax(0,1fr));column-gap:clamp(10px,3vw,48px);row-gap:clamp(5px,1.2vh,12px);align-items:stretch;}
+.wheel-mode.wheel-landscape #remote {position:relative;overflow:hidden;border-radius:clamp(34px,6vw,58px);border:1px solid #687383;background:radial-gradient(ellipse at 50% -20%,#465160 0%,transparent 57%),linear-gradient(145deg,#303946 0%,#171d26 48%,#29323e 100%);box-shadow:0 24px 65px #0009,inset 0 2px 0 #ffffff27,inset 0 -12px 28px #0005,0 0 0 5px #111720;}
+.wheel-mode.wheel-landscape #remote::before {content:'';position:absolute;inset:8px;border:1px solid #ffffff13;border-radius:inherit;pointer-events:none;z-index:0;}
+.wheel-mode.wheel-landscape #remote::after {content:'OPENWII  •  KART EDITION';position:absolute;top:14px;left:50%;transform:translateX(-50%);color:#a9b4c2;font:800 9px/1 system-ui;letter-spacing:.2em;white-space:nowrap;pointer-events:none;z-index:0;}
+.wheel-mode.wheel-landscape #remote > * {position:relative;z-index:1;}
 .wheel-mode.wheel-landscape #row-top,
 .wheel-mode.wheel-landscape #stick-face,
 .wheel-mode.wheel-landscape #speaker,
 .wheel-mode.wheel-landscape #leds,
 .wheel-mode.wheel-landscape .sp {display:none;}
-.wheel-mode.wheel-landscape #drive-stick {grid-column:1;grid-row:1/4;align-self:center;justify-self:center;width:clamp(120px,20vw,210px);height:clamp(120px,20vw,210px);}
-.wheel-mode.wheel-landscape .steering-controls {display:contents;}
-.wheel-mode.wheel-landscape #steer-left {grid-column:2;grid-row:1;justify-self:center;align-self:center;}
-.wheel-mode.wheel-landscape #steer-right {grid-column:2;grid-row:2;justify-self:center;align-self:center;}
-.wheel-mode.wheel-landscape #ones {display:contents;}
-.wheel-mode.wheel-landscape #btn-2 {grid-column:3;grid-row:2;justify-self:center;align-self:center;}
-.wheel-mode.wheel-landscape #use-item {grid-column:3;grid-row:1;justify-self:center;align-self:center;}
-.wheel-mode.wheel-landscape #btn-a {grid-column:4;grid-row:1;justify-self:center;align-self:center;}
-.wheel-mode.wheel-landscape #btn-b {grid-column:4;grid-row:2;justify-self:center;align-self:center;}
-.wheel-mode.wheel-landscape #row-mid {grid-column:2/5;grid-row:3;justify-self:center;align-self:center;gap:clamp(16px,4vw,42px);}
-.wheel-mode.wheel-landscape #row-mid .pill {width:clamp(38px,7vh,60px);height:clamp(38px,7vh,60px);}
-.wheel-mode.wheel-landscape #drive-stick {display:grid;}
-.wheel-mode.wheel-landscape #wheel-guide {display:none;}
+.wheel-mode.wheel-landscape:not(.steering-buttons) #steering-controls {display:none;}
+.wheel-mode.wheel-landscape:not(.steering-buttons) #dpad {grid-column:2;grid-row:2;align-self:center;justify-self:center;width:clamp(64px,18vh,112px);height:clamp(64px,18vh,112px);}
+.wheel-mode.wheel-landscape:not(.steering-buttons) #btn-a {grid-column:2;grid-row:1;justify-self:center;align-self:center;width:clamp(54px,10vh,78px);height:clamp(54px,10vh,78px);}
+.wheel-mode.wheel-landscape:not(.steering-buttons) #ones {grid-column:2;grid-row:3;justify-self:center;align-self:center;display:flex;gap:clamp(12px,3vw,28px);}
+.wheel-mode.wheel-landscape:not(.steering-buttons) #ones .num {width:clamp(60px,10vh,84px);height:clamp(60px,10vh,84px);}
+.wheel-mode.wheel-landscape:not(.steering-buttons) #row-mid {grid-column:2;grid-row:4;justify-self:center;align-self:center;gap:clamp(8px,2vw,20px);}
+.wheel-mode.wheel-landscape:not(.steering-buttons) #row-mid .pill {width:clamp(34px,6vh,48px);height:clamp(34px,6vh,48px);}
+.wheel-mode.steering-buttons.wheel-landscape .steering-controls {display:contents;}
+.wheel-mode.steering-buttons.wheel-landscape #steer-left {grid-column:1;grid-row:1/5;align-self:center;justify-self:center;width:min(22vw,170px);height:min(64dvh,280px);}
+.wheel-mode.steering-buttons.wheel-landscape #steer-right {grid-column:3;grid-row:1/5;align-self:center;justify-self:center;width:min(22vw,170px);height:min(64dvh,280px);}
+.wheel-mode.steering-buttons.wheel-landscape #use-item {grid-column:2;grid-row:1;justify-self:center;align-self:center;width:min(42vw,220px);height:100%;max-height:76px;}
+.wheel-mode.steering-buttons.wheel-landscape #btn-a {grid-column:2;grid-row:2;justify-self:center;align-self:center;width:clamp(58px,10vh,88px);height:clamp(58px,10vh,88px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:19px;}
+.wheel-mode.steering-buttons.wheel-landscape #btn-a::after {position:static;transform:none;content:'DRIFT';font-size:10px;color:#55708e;}
+.wheel-mode.steering-buttons.wheel-landscape #ones {grid-column:2;grid-row:3;justify-self:center;align-self:center;display:flex;align-items:center;justify-content:center;gap:clamp(12px,3vw,28px);width:100%;}
+.wheel-mode.steering-buttons.wheel-landscape #ones .num {width:clamp(60px,10vh,84px);height:clamp(60px,10vh,84px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:20px;}
+.wheel-mode.steering-buttons.wheel-landscape #ones .num::after {position:static;transform:none;left:auto;top:auto;font-size:9px;color:#526c82;}
+.wheel-mode.steering-buttons.wheel-landscape #row-mid {grid-column:2;grid-row:4;justify-self:center;align-self:center;gap:clamp(8px,2vw,20px);}
+.wheel-mode.steering-buttons.wheel-landscape #row-mid .pill {width:clamp(34px,6vh,48px);height:clamp(34px,6vh,48px);}
 .wheel-mode.wheel-landscape #wheel-guide {display:none;}
 html.wheel-mode, html.wheel-mode body {background:#10141c;color-scheme:dark;}
 /* Paint the entire browser canvas, including landscape safe-area gutters. */
@@ -328,6 +332,17 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
 .wheel-mode.wheel-tablet #remote {width:360px;height:780px;max-height:none;flex-shrink:0;transform:scale(var(--remote-scale))!important;transform-origin:center;}
 .wheel-mode #wheel-guide {display:block;position:absolute;left:calc(100% - 11px);top:50%;width:var(--remote-height);text-align:center;white-space:nowrap;transform:translate(-50%,-50%) rotate(90deg);font:700 12px system-ui;color:#b6d4e6;pointer-events:none;}
 .wheel-mode.wheel-tablet #wheel-guide {font-size:17px;}
+.wheel-mode #btn-a,.wheel-mode .num {position:relative;}
+.wheel-mode #btn-a::after,.wheel-mode .num::after {position:absolute;left:calc(100% + 7px);top:50%;transform:translateY(-50%);font:700 10px system-ui;color:#526c82;}
+.wheel-mode #btn-a::after {content:'DRIFT';}
+.wheel-mode #btn-1::after {content:'BRAKE';}
+.wheel-mode #btn-2::after {content:'GAS / OK';white-space:nowrap;}
+.wheel-mode:not(.steering-buttons) .dp.r::before {content:'ITEM';position:absolute;left:calc(100% + 6px);top:50%;transform:translateY(-50%);font:700 10px system-ui;color:#526c82;}
+.wheel-mode.steering-buttons #btn-1::after,.wheel-mode.steering-buttons #btn-2::after {position:absolute;left:calc(100% + 7px);top:50%;transform:translateY(-50%);font:700 10px system-ui;color:#526c82;white-space:nowrap;}
+.wheel-mode.steering-buttons #btn-1::after {content:'BRAKE';}
+.wheel-mode.steering-buttons #btn-2::after {content:'GAS / START';}
+.wheel-mode #btn-plus {position:relative;}
+.wheel-mode #btn-plus::after {content:attr(data-steering);position:absolute;left:calc(100% + 7px);top:50%;transform:translateY(-50%);font:700 10px system-ui;color:#526c82;white-space:nowrap;}
  
   /* ── Refined Wii-style phone remote: matching the OpenWii visual language ── */
   #app { padding: max(10px,env(safe-area-inset-top)) 12px max(10px,env(safe-area-inset-bottom)); }
@@ -353,10 +368,6 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
     background:radial-gradient(circle at 36% 28%,#17191d 0%,#050607 62%,#000 100%);
     border:8px solid #343d49;outline:3px solid #9ca8b7;outline-offset:3px;
     box-shadow:0 7px 0 #8793a1,0 11px 20px #29374735,inset 0 2px 3px #ffffff20; }
-  #drive-stick {position:relative;place-items:center;overflow:hidden;touch-action:none;user-select:none;border-radius:50%;border:1px solid #9ca6b1;background:radial-gradient(circle at 50% 52%,#08090b 0 45%,#171a20 46% 58%,#030405 59%);box-shadow:0 7px 0 #8d99a5,0 11px 20px #29374724,inset 0 2px 3px #ffffff20;color:#fff;}
-  #drive-stick::before {content:'';position:absolute;left:50%;top:17%;bottom:17%;width:9px;transform:translateX(-50%);border-radius:99px;background:linear-gradient(#ffffff20,#0008,#ffffff20);box-shadow:0 0 0 1px #ffffff0b;}
-  #drive-knob {position:absolute;left:50%;top:50%;z-index:1;width:clamp(56px,10vh,86px);height:clamp(56px,10vh,86px);transform:translate(-50%,-50%);display:grid;place-items:center;border-radius:50%;border:1px solid #d1d7df;background:radial-gradient(circle at 35% 28%,#24272c,#050607 70%);box-shadow:0 4px 0 #626d79,0 7px 14px #0007,inset 0 2px 4px #ffffff25;color:#fff;font:400 clamp(23px,5vh,34px)/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;pointer-events:none;}
-  #drive-stick small {position:absolute;bottom:12%;left:50%;z-index:1;transform:translateX(-50%);color:#dfe4eb;font:500 9px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:.08em;pointer-events:none;}
   #dpad { width:clamp(116px,31vw,164px);height:clamp(116px,31vw,164px);filter:drop-shadow(0 5px 7px #27374728); }
   .dp { width:36%;height:36%;border:0;box-shadow:none;background:#070809!important;border-radius:0!important; }
   .dp.u {left:32%;top:0;clip-path:polygon(50% 0,100% 100%,0 100%);}
@@ -384,19 +395,26 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
   #leds i {background:#aab7c5;box-shadow:inset 0 1px 1px #0002;}
   #leds i.on {background:#39a9ef;box-shadow:0 0 8px #39a9ef99;}
   #wheel-guide {color:#71869b;}
-  .wheel-mode .steering-control {width:clamp(76px,11vh,104px);height:clamp(70px,11vh,100px);flex:none;border:0;border-radius:14px;background:#050607;color:#f5f6f8;box-shadow:0 5px 0 #8793a1,0 8px 12px #0003;touch-action:none;clip-path:polygon(50% 0,100% 100%,0 100%);font:400 25px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}
-  .wheel-mode #steer-right {clip-path:polygon(0 0,100% 0,50% 100%);}
-  .wheel-mode .steering-control small {color:#f5f6f8;font:400 9px/1.1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:0;}
-  .wheel-mode #use-item {width:clamp(76px,11vh,104px);height:clamp(70px,11vh,100px);max-height:none;border:0;border-radius:14px;background:#050607;color:#f5f6f8;box-shadow:0 5px 0 #8793a1,0 8px 12px #0003;clip-path:polygon(0 0,100% 50%,0 100%);font:400 22px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}
-  .wheel-mode #btn-2 {border-radius:50%;background:#050607;border:0;color:#f5f6f8;box-shadow:0 5px 0 #8793a1,0 8px 12px #0003;font:400 25px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}
-  .wheel-mode #btn-a {border-radius:50%;background:#050607;border:0;color:#f5f6f8;box-shadow:0 5px 0 #8793a1,0 8px 12px #0003;font:400 25px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}
-  .wheel-mode #btn-b {width:clamp(58px,8vh,74px);height:clamp(58px,8vh,74px);border-radius:20px;background:#050607;border:0;color:#f5f6f8;box-shadow:0 5px 0 #8793a1,0 8px 12px #0003;font:400 25px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}
-  .wheel-mode #btn-2 {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;}
-  .wheel-mode #btn-2 small {color:#f5f6f8;font:400 9px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}
-  .wheel-mode #btn-a::after,.wheel-mode .num::after {content:none;}
-  .wheel-mode #btn-1 {display:none;}
-  .wheel-mode #btn-plus::after {content:none;}
+  .steering-control {background:linear-gradient(160deg,#17212c,#05080c);border-color:#56697e;box-shadow:0 5px 0 #8c98a4,0 9px 16px #0002;}
+  #use-item {background:linear-gradient(160deg,#222c39,#080a0d);border-color:#56697e;}
   .wheel-mode .dp::after {content:none!important;display:none!important;}
+  .wheel-mode.steering-buttons .steering-control {border-radius:50%;width:clamp(88px,13vw,132px);height:clamp(88px,13vw,132px);flex:none;border:5px double #718092;background:radial-gradient(circle at 35% 28%,#465363,#202833 55%,#0e131a);box-shadow:0 8px 0 #080b10,0 12px 22px #0006,inset 0 2px 5px #ffffff24;color:#f2f6fa;font-size:25px;}
+  .wheel-mode.steering-buttons #steer-left {border-color:#53a9eb;box-shadow:0 8px 0 #080b10,0 0 0 4px #53a9eb25,0 12px 22px #0006,inset 0 2px 5px #ffffff24;}
+  .wheel-mode.steering-buttons #steer-right {border-color:#ed6b72;box-shadow:0 8px 0 #080b10,0 0 0 4px #ed6b7225,0 12px 22px #0006,inset 0 2px 5px #ffffff24;}
+  .wheel-mode.steering-buttons.wheel-landscape #steer-left,
+  .wheel-mode.steering-buttons.wheel-landscape #steer-right {width:clamp(88px,13vw,132px);height:clamp(88px,13vw,132px);border-radius:50%;}
+  .wheel-mode .steering-control small {color:#c5cfda;font-size:9px;letter-spacing:.14em;}
+  .wheel-mode.steering-buttons #use-item {width:min(42vw,220px);height:100%;max-height:76px;border-radius:22px;border:1px solid #e3b662;background:linear-gradient(135deg,#7d5525,#3e2d1a 55%,#252a32);box-shadow:0 5px 0 #17120b,inset 0 1px #ffffff26;color:#ffe6ad;font-size:15px;}
+  .wheel-mode #btn-a {background:linear-gradient(145deg,#1c956c,#0b503d);border:1px solid #56d0a4;box-shadow:0 5px 0 #092f27,0 0 0 3px #43c69c22,inset 0 1px #ffffff33;color:#effff9;}
+  .wheel-mode #btn-1 {background:linear-gradient(145deg,#bd5962,#652b39);border-color:#ed8990;box-shadow:0 4px 0 #35151f,0 0 0 2px #eb7b8420;color:#fff5f5;}
+  .wheel-mode #btn-2 {background:linear-gradient(145deg,#39a6e8,#1b557f);border-color:#75c8fa;box-shadow:0 4px 0 #123b5b,0 0 0 2px #55b8f526;color:#f5fbff;}
+  .wheel-mode #row-mid .pill {background:linear-gradient(160deg,#465362,#252d38);border-color:#667383;box-shadow:0 3px 0 #10141a,inset 0 1px #ffffff20;color:#edf3fa;}
+  .wheel-mode #btn-home {background:linear-gradient(160deg,#586778,#303b49);border-color:#8592a1;color:#fff;}
+  .wheel-mode.steering-buttons.wheel-landscape #btn-a {background:linear-gradient(145deg,#1c956c,#0b503d);border-color:#56d0a4;box-shadow:0 5px 0 #092f27,0 0 0 3px #43c69c22,inset 0 1px #ffffff33;color:#effff9;}
+  .wheel-mode.steering-buttons.wheel-landscape #btn-1 {background:linear-gradient(145deg,#bd5962,#652b39);border-color:#ed8990;box-shadow:0 4px 0 #35151f,0 0 0 2px #eb7b8420;color:#fff5f5;}
+  .wheel-mode.steering-buttons.wheel-landscape #btn-2 {background:linear-gradient(145deg,#39a6e8,#1b557f);border-color:#75c8fa;box-shadow:0 4px 0 #123b5b,0 0 0 2px #55b8f526;color:#f5fbff;}
+  .wheel-mode.steering-buttons.wheel-landscape #row-mid .pill {background:linear-gradient(160deg,#465362,#252d38);border-color:#667383;box-shadow:0 3px 0 #10141a,inset 0 1px #ffffff20;color:#edf3fa;}
+  .wheel-mode.steering-buttons.wheel-landscape #btn-home {background:linear-gradient(160deg,#586778,#303b49);border-color:#8592a1;color:#fff;}
   @media (max-height:560px) {
     body:not(.wheel-mode) #remote {gap:4px;padding:8px 18px;}
     body:not(.wheel-mode) #stick-face {height:clamp(86px,20vh,138px);}
@@ -426,10 +444,6 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
         <div id="stick-disc"></div>
       </div>
 
-      <button id="drive-stick" type="button" aria-label="Drive forward or reverse with joystick">
-        <span id="drive-knob">1</span><small>DRIVE</small>
-      </button>
-
       <div id="dpad">
         <button class="dp u" aria-label="up"></button>
         <button class="dp l" aria-label="left"></button>
@@ -439,10 +453,10 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
       </div>
 
       <div id="steering-controls" class="steering-controls" aria-label="Race controls">
-        <button type="button" class="steering-control" id="steer-left" aria-label="Steer left">3<small>LEFT</small></button>
-        <button type="button" class="steering-control" id="steer-right" aria-label="Steer right">4<small>RIGHT</small></button>
+        <button type="button" class="steering-control" id="steer-left" aria-label="Steer left">L<small>STEER</small></button>
+        <button type="button" class="steering-control" id="use-item" aria-label="Use item">USE<small>ITEM</small></button>
+        <button type="button" class="steering-control" id="steer-right" aria-label="Steer right">R<small>STEER</small></button>
       </div>
-      <button type="button" class="steering-control" id="use-item" aria-label="Use item">5<small>ITEM</small></button>
 
       <div class="sp"></div>
       <button id="btn-a">A</button>
@@ -451,9 +465,9 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
       <div class="sp"></div>
 
       <div id="row-mid">
+        <button class="pill" id="btn-minus" aria-label="Decrease pointer speed">−</button>
         <button class="pill" id="btn-home" aria-label="Return to game menu">⌂</button>
         <button class="pill" id="btn-plus" aria-label="Increase pointer speed">+</button>
-        <button class="pill" id="btn-minus" aria-label="Decrease pointer speed">−</button>
       </div>
 
       <div class="sp"></div>
@@ -467,7 +481,7 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
 
       <div id="ones">
         <button class="num" id="btn-1" aria-label="Re-centre pointer">1</button>
-        <button class="num" id="btn-2" aria-label="Drift">2<small>DRIFT</small></button>
+        <button class="num" id="btn-2" aria-label="Show remote status">2</button>
       </div>
 
       <div class="sp"></div>
@@ -478,7 +492,7 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
   <div id="gate">
     <div class="card">
       <h1>🕹 Wake the remote</h1>
-      <p>Choose motion steering or buttons only. In Mario Kart: joystick 1 drives forward and back, 2 drifts, 3/4 steer, and 5 uses items.</p>
+      <p>Choose motion steering or buttons only. In Mario Kart, tap + to switch; use the left and right controls to steer and the item button for items.</p>
       <button id="enable">Enable motion sensors</button>
       <button id="buttons-only">Use buttons only</button>
     </div>

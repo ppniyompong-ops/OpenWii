@@ -19,9 +19,8 @@ export class WheelInput {
     this.steeringMode = "tilt";
     this.stable = [];
     this.lastAxes = null;
-    this.status = "Joystick 1 drives · tilt or buttons 3/4 steer";
+    this.status = "Hold the wheel level";
     this.armed = false;
-    this.driveSensitivity = 1;
   }
   reset() {
     this.ref = null;
@@ -29,7 +28,7 @@ export class WheelInput {
     this.stable = [];
     this.value = 0;
     this.armed = this.steeringMode === "buttons";
-    this.status = this.steeringMode === "buttons" ? "Joystick 1 drives · buttons 3/4 steer" : "Joystick 1 drives · tilt or buttons 3/4 steer";
+    this.status = this.steeringMode === "buttons" ? "Left/right buttons ready · hold 2 for gas" : "Hold the wheel level";
   }
   release() {
     this.buttons = {};
@@ -89,19 +88,16 @@ export class WheelInput {
   setButtons(buttons, now) {
     if (!buttons || typeof buttons !== "object") return;
     this.buttons = Object.fromEntries(
-      ["A", "B", "2", "ITEM", "up", "down", "left", "right"].map((k) => [k, buttons[k] === true]),
+      ["A", "B", "1", "2", "up", "down", "left", "right"].map((k) => [k, buttons[k] === true]),
     );
-    this.buttons.drive = clamp(Number(buttons.drive) || 0, -1, 1);
     this.lastButtonsAt = now;
   }
   command(cmd, now) {
     if (cmd.type === "steering-mode") {
       this.steeringMode = cmd.mode === "buttons" ? "buttons" : "tilt";
       this.armed = this.steeringMode === "buttons" || !!this.ref;
-      this.status = this.steeringMode === "buttons" ? "Joystick 1 drives · buttons 3/4 steer" : this.ref ? "Wheel ready" : "Joystick 1 drives · hold the wheel level";
+      this.status = this.steeringMode === "buttons" ? "Left/right buttons ready · hold 2 for gas" : this.ref ? "Wheel ready" : "Hold the wheel level";
     }
-    if (cmd.type === "speed")
-      this.driveSensitivity = clamp(this.driveSensitivity * (cmd.factor || 1), 0.45, 2.5);
     if (cmd.type === "buttons") this.setButtons(cmd.buttons, now);
     if (cmd.type === "button" && cmd.button) {
       this.buttons[cmd.button] = cmd.pressed !== false;
@@ -122,18 +118,18 @@ export class WheelInput {
     }
     const b = buttonsLive ? this.buttons : {};
     const buttonSteer = Number(!!b.right) - Number(!!b.left);
-    const motionSteer = this.steeringMode === "tilt" && live && this.armed ? this.value : 0;
-    const steeringLive = buttonsLive || (this.steeringMode === "tilt" && live && this.armed);
-    const drive = clamp((Number(b.drive) || 0) * this.driveSensitivity, -1, 1);
+    const steeringLive = this.steeringMode === "buttons" ? buttonsLive : live;
     return {
-      steer: clamp((buttonsLive ? buttonSteer : 0) + motionSteer, -1, 1),
-      gas: drive > 0.2,
-      brake: drive < -0.2,
-      drift: !!b["2"],
-      item: !!b.ITEM,
+      steer: this.steeringMode === "buttons"
+        ? (buttonsLive ? buttonSteer : 0)
+        : (live && this.armed ? this.value : 0),
+      gas: !!b["2"],
+      brake: !!b["1"],
+      drift: !!b.A,
+      item: this.steeringMode === "buttons" ? (!!b.up || !!b.B) : !!b.right,
       live: steeringLive,
       status: steeringLive ? this.status : this.steeringMode === "buttons"
-        ? "Drive with joystick 1 · steer with 3/4"
+        ? "Press left/right to steer · hold 2 for gas"
         : "Wheel signal lost · keyboard available",
     };
   }
