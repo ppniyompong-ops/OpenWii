@@ -54,7 +54,7 @@ function updateSteeringUi() {
   els.btn1.setAttribute('aria-label', wheelMode && steeringMode === 'buttons' ? 'Brake' : 'Re-centre pointer');
   els.btn2.setAttribute('aria-label', wheelMode ? 'Accelerate or start' : 'Show remote status');
   $('wheel-guide').textContent = steeringMode === 'buttons'
-    ? 'LEFT/RIGHT STEER · ITEM BUTTON · HOLD 2 GAS · 1 BRAKE · + SWITCHES MODE'
+    ? 'LEFT / RIGHT STEER · CENTER: ITEM, DRIFT, GAS / BRAKE · + SWITCHES MODE'
     : 'TILT STEER · HOLD SIDEWAYS · + SWITCHES MODE';
 }
 function setSteeringMode(mode) {
@@ -507,6 +507,7 @@ function layoutWheelRemote() {
   const w = window.visualViewport?.width || innerWidth, h = window.visualViewport?.height || innerHeight;
   const landscape = w > h;
   const shortSide = Math.min(w, h), longSide = Math.max(w, h);
+  document.body.classList.toggle('wheel-landscape', landscape);
   // Scale the complete face on tablets so buttons grow with the remote.
   document.body.classList.toggle('wheel-tablet', shortSide >= 600);
   document.body.style.setProperty('--remote-scale', String(Math.min((longSide - 64) / 780, (shortSide - 64) / 360)));
