@@ -32,6 +32,16 @@ const app = express();
 // code — while unchanged files still come back as cheap 304s. Heuristic
 // freshness on module scripts otherwise happily serves a stale game.js.
 const NO_CACHE = { setHeaders: (res) => res.set('Cache-Control', 'no-cache') };
+// Keep the shared remote pinned to its one source and never let iOS retain a
+// stale copy when the player returns to /controller or reloads the page.
+app.get(['/controller', '/controller/'], (req, res) => {
+  res.set('Cache-Control', 'no-store, max-age=0');
+  res.sendFile(path.join(__dirname, 'public', 'controller.html'));
+});
+app.get('/controller.js', (req, res) => {
+  res.set('Cache-Control', 'no-store, max-age=0');
+  res.sendFile(path.join(__dirname, 'public', 'controller.js'));
+});
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], ...NO_CACHE }));
 app.use('/games', (req, res, next) => {
   if (req.path !== '/mario-kart' && !req.path.startsWith('/mario-kart/')) return res.sendStatus(404);
