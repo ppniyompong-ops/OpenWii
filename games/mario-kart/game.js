@@ -390,17 +390,15 @@ const link = new GameLink({
       wheel.reset();
       captureUntil = now + 10000;
       if (race?.state === "racing")
-        pause("Level the wheel for a moment, then press 2 or Enter.");
+        pause("Level the wheel for a moment, then press A or Enter.");
     }
     if (cmd.type === 'button' && cmd.pressed !== false) {
-      if (cmd.button === '2' && (paused || ['ready','results'].includes(race.state))) confirm();
+      if (cmd.button === 'A' && (paused || ['ready','results'].includes(race.state))) confirm();
+      if (cmd.button === 'B' && paused) resume();
       if (race.state === 'ready') {
         if (['left','right','up','down'].includes(cmd.button)) navigateDriver(cmd.menuDirection || cmd.button);
-        if (cmd.button === '1') cancelDriver();
-      } else if (!paused && (
-        (wheel.steeringMode === 'buttons' && cmd.button === 'up')
-        || (wheel.steeringMode !== 'buttons' && cmd.button === 'right')
-      )) itemPulse = true;
+        if (cmd.button === 'B') cancelDriver();
+      } else if (!paused && cmd.button === 'ITEM') itemPulse = true;
     }
   },
   onPresence: (p) => {
@@ -617,7 +615,7 @@ window.addEventListener("keydown", (e) => {
     wheel.reset();
     captureUntil = performance.now() + 10000;
     if (usingPhone && race.state === "racing")
-      pause("Level the wheel for a moment, then press 2 or Enter.");
+      pause("Level the wheel for a moment, then press A or Enter.");
   }
   if (e.code === "KeyI") {
     wheel.invert = !wheel.invert;
@@ -1318,7 +1316,7 @@ function frame(now) {
       race.state === "racing" &&
       !keyboard
     ) {
-      pause("Wheel signal lost. Hold the phone flat, then press 2 or Enter.");
+      pause("Wheel signal lost. Reconnect the phone, then press A or Enter.");
       phoneHadGas = false;
     }
     phoneHadGas = remote.live && remote.gas;

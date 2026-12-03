@@ -32,6 +32,7 @@ const els = {
   remote: $('remote'), stage: $('stage'),
   btnA: $('btn-a'), btnB: $('btn-b'),
   steerLeft: $('steer-left'), steerRight: $('steer-right'), useItem: $('use-item'),
+  driveStick: $('drive-stick'), driveKnob: $('drive-knob'),
   btnHome: $('btn-home'), btnMinus: $('btn-minus'), btnPlus: $('btn-plus'),
   btn1: $('btn-1'), btn2: $('btn-2'), power: $('power'),
   speaker: $('speaker'), leds: $('leds'), sheet: $('sheet'),
@@ -46,16 +47,15 @@ let wheelModeUntil = 0;
 let steeringMode = localStorage.getItem('openwii.steeringMode') === 'buttons' ? 'buttons' : 'tilt';
 const heldButtons = {};
 const heldPointers = new Map();
+let drivePointerId = null;
 
 function updateSteeringUi() {
-  els.btnPlus.dataset.steering = steeringMode === 'buttons' ? 'MODE: D-PAD' : 'MODE: TILT';
-  els.btnPlus.setAttribute('aria-label', `Switch steering mode. Current mode: ${steeringMode === 'buttons' ? 'D-pad buttons' : 'tilt'}`);
+  els.btnPlus.setAttribute('aria-label', wheelMode ? 'Increase joystick sensitivity' : 'Increase pointer speed');
+  els.btnMinus.setAttribute('aria-label', wheelMode ? 'Decrease joystick sensitivity' : 'Decrease pointer speed');
   document.body.classList.toggle('steering-buttons', steeringMode === 'buttons');
-  els.btn1.setAttribute('aria-label', wheelMode && steeringMode === 'buttons' ? 'Brake' : 'Re-centre pointer');
-  els.btn2.setAttribute('aria-label', wheelMode ? 'Accelerate or start' : 'Show remote status');
-  $('wheel-guide').textContent = steeringMode === 'buttons'
-    ? 'L / R STEER · ITEM · DRIFT · 2 GAS · 1 BRAKE · + MODE'
-    : 'TILT STEER · HOLD SIDEWAYS · + SWITCHES MODE';
+  els.btn1.setAttribute('aria-label', 'Re-centre pointer');
+  els.btn2.setAttribute('aria-label', wheelMode ? 'Drift' : 'Show remote status');
+  $('wheel-guide').textContent = '1 DRIVE · 2 DRIFT · 3/4 STEER · 5 ITEM';
 }
 function setSteeringMode(mode) {
   const next = mode === 'buttons' ? 'buttons' : 'tilt';
@@ -472,7 +472,7 @@ els.buttonsOnly.addEventListener('click', () => {
 function onPress(el, fn, pattern = 10) {
   el.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    if (wheelMode && el !== els.power && el !== els.btnPlus) return;
+    if (wheelMode && ![els.power, els.btnPlus, els.btnMinus].includes(el)) return;
     buzz(pattern);
     fn();
   });
@@ -484,10 +484,7 @@ onPress(els.btnB, () => socket.emit('command', { type: 'button', button: 'B' }),
 // HOME does what it did on the console: back to the menu.
 onPress(els.btnHome, () => socket.emit('command', { type: 'button', button: 'B' }), 10);
 onPress(els.btnMinus, () => socket.emit('command', { type: 'speed', factor: 1 / 1.12 }), 6);
-onPress(els.btnPlus, () => {
-  if (wheelMode) setSteeringMode(steeringMode === 'tilt' ? 'buttons' : 'tilt');
-  else socket.emit('command', { type: 'speed', factor: 1.12 });
-}, 6);
+onPress(els.btnPlus, () => socket.emit('command', { type: 'speed', factor: 1.12 }), 6);
 onPress(els.btn1, () => socket.emit('command', { type: 'recentre' }), 8);
 onPress(els.btn2, () => els.sheet.classList.toggle('open'), 8);
 onPress(els.power, () => speakerTalk(250), [5, 30, 10]);
@@ -500,6 +497,8 @@ for (const dp of document.querySelectorAll('.dp')) {
 function clearWheelButtons() {
   for (const k of Object.keys(heldButtons)) delete heldButtons[k];
   heldPointers.clear();
+  drivePointerId = null;
+  els.driveKnob.style.transform = 'translate(-50%,-50%)';
   if (socket.connected) socket.emit('command', { type: 'buttons', buttons: {} });
 }
 function layoutWheelRemote() {
@@ -546,8 +545,8 @@ socket.on('feedback', msg => {
   }
   if (msg.type === 'controller-profile' && msg.profile === 'default') setWheelMode(false);
 });
-const wheelBindings = [[els.btnA, 'A'], [els.btnB, 'B'], [els.btn1, '1'], [els.btn2, '2'],
-  [els.steerLeft, 'left'], [els.steerRight, 'right'], [els.useItem, 'B'],
+const wheelBindings = [[els.btnA, 'A'], [els.btnB, 'B'], [els.btn2, '2'],
+  [els.steerLeft, 'left'], [els.steerRight, 'right'], [els.useItem, 'ITEM'],
   [document.querySelector('.dp.u'), 'up'], [document.querySelector('.dp.d'), 'down'],
   [document.querySelector('.dp.l'), 'left'], [document.querySelector('.dp.r'), 'right']];
 for (const [el, button] of wheelBindings) {
@@ -575,12 +574,34 @@ for (const [el, button] of wheelBindings) {
   };
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(event, release);
 }
+function updateDriveStick(e) {
+  const rect = els.driveStick.getBoundingClientRect();
+  const knobHalf = els.driveKnob.getBoundingClientRect().height / 2;
+  const travel = Math.max(1, rect.height / 2 - knobHalf - 5);
+  let axis = Math.max(-1, Math.min(1, (rect.top + rect.height / 2 - e.clientY) / travel));
+  if (Math.abs(axis) < 0.14) axis = 0;
+  heldButtons.drive = axis;
+  els.driveKnob.style.transform = `translate(-50%, calc(-50% + ${-axis * travel}px))`;
+  if (socket.connected) socket.emit('command', { type: 'buttons', buttons: { ...heldButtons } });
+}
+els.driveStick.addEventListener('pointerdown', e => {
+  if (!wheelMode) return;
+  e.preventDefault(); drivePointerId = e.pointerId; els.driveStick.setPointerCapture(e.pointerId);
+  updateDriveStick(e); buzz(8);
+});
+els.driveStick.addEventListener('pointermove', e => {
+  if (wheelMode && drivePointerId === e.pointerId) { e.preventDefault(); updateDriveStick(e); }
+});
+const releaseDrive = e => {
+  if (drivePointerId !== e.pointerId) return;
+  drivePointerId = null; heldButtons.drive = 0;
+  els.driveKnob.style.transform = 'translate(-50%,-50%)';
+  if (socket.connected) socket.emit('command', { type: 'buttons', buttons: { ...heldButtons } });
+};
+for (const event of ['pointerup','pointercancel','lostpointercapture']) els.driveStick.addEventListener(event, releaseDrive);
 els.btnHome.addEventListener('pointerdown', e => {
   if (!wheelMode) return; e.preventDefault(); clearWheelButtons();
   socket.emit('command', { type: 'home' }); setWheelMode(false);
-});
-els.btnMinus.addEventListener('pointerdown', e => {
-  if (!wheelMode) return; e.preventDefault(); socket.emit('command', { type: 'recentre' });
 });
 window.addEventListener('blur', clearWheelButtons);
 document.addEventListener('visibilitychange', () => { if (document.hidden) clearWheelButtons(); });
