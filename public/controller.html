@@ -309,6 +309,75 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
 .wheel-mode.steering-buttons #btn-2::after {content:'GAS / START';}
 .wheel-mode #btn-plus {position:relative;}
 .wheel-mode #btn-plus::after {content:attr(data-steering);position:absolute;left:calc(100% + 7px);top:50%;transform:translateY(-50%);font:700 10px system-ui;color:#526c82;white-space:nowrap;}
+ 
+  /* ── Refined Wii-style phone remote: matching the OpenWii visual language ── */
+  #app { padding: max(10px,env(safe-area-inset-top)) 12px max(10px,env(safe-area-inset-bottom)); }
+  #stage { align-items:center; justify-content:center; }
+  #remote {
+    width:min(86vw,390px); max-height:min(94dvh,900px); height:100%;
+    padding:clamp(12px,2.1vh,22px) clamp(16px,4vw,28px) clamp(10px,1.7vh,18px);
+    gap:clamp(7px,1.55vh,15px);
+    border-radius:clamp(28px,7vw,42px);
+    background:linear-gradient(160deg,#e9eef3 0%,#cbd5df 48%,#b9c5d1 100%);
+    border:1px solid #f3f6fa;
+    box-shadow:0 22px 54px #0008,inset 0 2px 0 #fff,inset 0 -12px 28px #64728225;
+    color:#18202a;
+  }
+  #remote.asleep { filter:brightness(.88) grayscale(.15); }
+  #row-top { min-height:clamp(28px,4vh,42px); align-items:center; }
+  #power { background:linear-gradient(#fefefe,#dfe6ed);color:#e34f55;border-color:#aab7c5; }
+  #brand { color:#657589;font-size:clamp(12px,1.8vh,15px);font-weight:800;letter-spacing:.14em;text-transform:uppercase; }
+  .dot { background:#8b99a9; }
+  .dot.on { background:#28bb76;box-shadow:0 0 9px #28bb7670; }
+  #stick-face { position:relative;width:100%;height:clamp(142px,23vh,220px);flex:none;display:grid;place-items:center; }
+  #stick-disc { width:clamp(128px,36vw,194px);height:clamp(128px,36vw,194px);border-radius:50%;
+    background:radial-gradient(circle at 36% 28%,#17191d 0%,#050607 62%,#000 100%);
+    box-shadow:0 7px 0 #8d99a5,0 11px 20px #29374724,inset 0 2px 3px #ffffff20; }
+  .stick-arrow { position:absolute;top:50%;transform:translateY(-50%);font:900 clamp(28px,5.8vw,42px)/1 system-ui,sans-serif;color:#ff5c63;text-shadow:0 1px #fff6; }
+  .stick-arrow.left { left:4%; }
+  .stick-arrow.right { right:4%; }
+  #dpad { width:clamp(116px,31vw,164px);height:clamp(116px,31vw,164px);filter:drop-shadow(0 5px 7px #27374728); }
+  .dp { width:36%;height:36%;border:0;box-shadow:none;background:#070809!important;border-radius:0!important; }
+  .dp.u {left:32%;top:0;clip-path:polygon(50% 0,100% 100%,0 100%);}
+  .dp.d {left:32%;bottom:0;clip-path:polygon(0 0,100% 0,50% 100%);}
+  .dp.l {left:0;top:32%;clip-path:polygon(0 50%,100% 0,100% 100%);}
+  .dp.r {right:0;top:32%;clip-path:polygon(0 0,100% 50%,0 100%);}
+  .dp.c {left:32%;top:32%;width:36%;height:36%;background:#c6d1dc!important;z-index:2;clip-path:none;border-radius:5px!important;}
+  .dp::after { border:0;opacity:1;width:auto;height:auto;color:#dce4ed;font:800 15px system-ui; }
+  .dp.u::after {content:'⌜';transform:translate(-50%,-35%);}
+  .dp.d::after {content:'R';font-size:19px;transform:translate(-50%,-55%);}
+  .dp.l::after {content:'';}
+  .dp.r::after {content:'ITEM';font:700 9px system-ui;transform:translate(-18%,-50%);color:#f1f3f6;}
+  #btn-a {width:clamp(54px,14vw,78px);height:clamp(54px,14vw,78px);border-radius:24px;
+    background:linear-gradient(145deg,#08090b,#000);border:1px solid #101215;
+    box-shadow:0 5px 0 #8c98a4,0 9px 14px #24324222,inset 0 1px #ffffff18;
+    color:#f0f3f7;font:800 clamp(23px,5vw,32px)/1 system-ui,sans-serif; }
+  #btn-a:active {transform:translateY(3px) scale(.96);box-shadow:0 2px 0 #8c98a4;}
+  #btn-b {width:clamp(54px,14vw,78px);height:clamp(42px,9vh,58px);border-radius:18px;
+    background:linear-gradient(145deg,#08090b,#000);box-shadow:0 5px 0 #8c98a4;color:#f0f3f7; }
+  #row-mid {gap:clamp(16px,4vw,26px);}
+  .pill {background:linear-gradient(#f7f9fb,#c9d3de);border-color:#aab7c5;color:#4c6076;box-shadow:0 3px 0 #8c98a4;}
+  #btn-home {background:linear-gradient(#374454,#202a36);border-color:#18212b;color:#f1f5f9;}
+  .num {background:linear-gradient(#f7f9fb,#c9d3de);border-color:#aab7c5;color:#4c6076;box-shadow:0 3px 0 #8c98a4;}
+  #speaker i {background:#aab7c5;box-shadow:inset 0 1px 1px #0002;}
+  #leds i {background:#aab7c5;box-shadow:inset 0 1px 1px #0002;}
+  #leds i.on {background:#39a9ef;box-shadow:0 0 8px #39a9ef99;}
+  #wheel-guide {color:#71869b;}
+  .steering-control {background:linear-gradient(160deg,#17212c,#05080c);border-color:#56697e;box-shadow:0 5px 0 #8c98a4,0 9px 16px #0002;}
+  #use-item {background:linear-gradient(160deg,#222c39,#080a0d);border-color:#56697e;}
+  @media (max-height:560px) {
+    body:not(.wheel-mode) #remote {gap:4px;padding:8px 18px;}
+    body:not(.wheel-mode) #stick-face {height:clamp(86px,20vh,138px);}
+    body:not(.wheel-mode) #stick-disc {width:clamp(82px,25vw,132px);height:clamp(82px,25vw,132px);}
+    body:not(.wheel-mode) #dpad {width:clamp(72px,17vh,104px);height:clamp(72px,17vh,104px);}
+  }
+  @media (min-width:700px) and (pointer:coarse) {
+    body:not(.wheel-mode) #remote {width:min(72vw,460px);gap:clamp(10px,1.7vh,18px);}
+    body:not(.wheel-mode) #stick-face {height:clamp(170px,24vh,250px);}
+    body:not(.wheel-mode) #stick-disc {width:clamp(170px,23vh,230px);height:clamp(170px,23vh,230px);}
+    body:not(.wheel-mode) #dpad {width:clamp(150px,19vh,190px);height:clamp(150px,19vh,190px);}
+  }
+
 </style>
 </head>
 <body>
@@ -319,6 +388,12 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
       <div id="row-top">
         <div id="pwr-wrap"><button id="power" aria-label="power">⏻</button></div>
         <div id="brand">OpenWii</div>
+      </div>
+
+      <div id="stick-face" aria-hidden="true">
+        <div id="stick-disc"></div>
+        <span class="stick-arrow left">←</span>
+        <span class="stick-arrow right">→</span>
       </div>
 
       <div id="dpad">
