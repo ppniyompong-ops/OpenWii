@@ -54,7 +54,7 @@ function updateSteeringUi() {
   els.btn1.setAttribute('aria-label', wheelMode && steeringMode === 'buttons' ? 'Brake' : 'Re-centre pointer');
   els.btn2.setAttribute('aria-label', wheelMode ? 'Accelerate or start' : 'Show remote status');
   $('wheel-guide').textContent = steeringMode === 'buttons'
-    ? 'LEFT / RIGHT STEER · CENTER: ITEM, DRIFT, GAS / BRAKE · + SWITCHES MODE'
+    ? 'L / R STEER · ITEM · DRIFT · 2 GAS · 1 BRAKE · + MODE'
     : 'TILT STEER · HOLD SIDEWAYS · + SWITCHES MODE';
 }
 function setSteeringMode(mode) {
