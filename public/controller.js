@@ -17,21 +17,12 @@
 
 const socket = io({ transports: ['websocket', 'polling'] });
 
-// Keep the remote fixed in place on iOS: block Safari's pinch-zoom gestures,
-// long-press callout, and accidental text selection while buttons are held.
-for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
-  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
-}
-document.addEventListener('contextmenu', (e) => e.preventDefault());
-document.addEventListener('selectstart', (e) => e.preventDefault());
-
 const $ = (id) => document.getElementById(id);
 const els = {
   net: $('net'), dotNet: $('dot-net'), hz: $('hz'), player: $('player'),
-  gate: $('gate'), enable: $('enable'), buttonsOnly: $('buttons-only'),
+  gate: $('gate'), enable: $('enable'),
   remote: $('remote'), stage: $('stage'),
   btnA: $('btn-a'), btnB: $('btn-b'),
-  steerLeft: $('steer-left'), steerRight: $('steer-right'), useItem: $('use-item'),
   btnHome: $('btn-home'), btnMinus: $('btn-minus'), btnPlus: $('btn-plus'),
   btn1: $('btn-1'), btn2: $('btn-2'), power: $('power'),
   speaker: $('speaker'), leds: $('leds'), sheet: $('sheet'),
@@ -43,29 +34,8 @@ let enabledAt = 0;   // when the user granted sensor permission
 let gameConnected = false;
 let wheelMode = false;
 let wheelModeUntil = 0;
-let steeringMode = localStorage.getItem('openwii.steeringMode') === 'buttons' ? 'buttons' : 'tilt';
 const heldButtons = {};
 const heldPointers = new Map();
-
-function updateSteeringUi() {
-  els.btnPlus.dataset.steering = steeringMode === 'buttons' ? 'MODE: D-PAD' : 'MODE: TILT';
-  els.btnPlus.setAttribute('aria-label', `Switch steering mode. Current mode: ${steeringMode === 'buttons' ? 'D-pad buttons' : 'tilt'}`);
-  document.body.classList.toggle('steering-buttons', steeringMode === 'buttons');
-  els.btn1.setAttribute('aria-label', wheelMode && steeringMode === 'buttons' ? 'Brake' : 'Re-centre pointer');
-  els.btn2.setAttribute('aria-label', wheelMode ? 'Accelerate or start' : 'Show remote status');
-  $('wheel-guide').textContent = steeringMode === 'buttons'
-    ? 'L / R STEER · ITEM · DRIFT · 2 GAS · 1 BRAKE · + MODE'
-    : 'TILT STEER · HOLD SIDEWAYS · + SWITCHES MODE';
-}
-function setSteeringMode(mode) {
-  const next = mode === 'buttons' ? 'buttons' : 'tilt';
-  if (next === 'tilt' && !streaming) { activateMotion(); return; }
-  steeringMode = next;
-  localStorage.setItem('openwii.steeringMode', steeringMode);
-  updateSteeringUi();
-  if (socket.connected && wheelMode) socket.emit('command', { type: 'steering-mode', mode: steeringMode });
-}
-updateSteeringUi();
 
 // ── Haptics + the remote's little speaker ──────────────────────────────────
 const buzz = (pattern) => { if (navigator.vibrate) navigator.vibrate(pattern); };
@@ -434,13 +404,12 @@ async function lockUpright() {
   } catch { /* unsupported (iOS) or denied — the phone's own lock still works */ }
 }
 
-async function activateMotion() {
+els.enable.addEventListener('click', async () => {
   els.enable.disabled = true;
   phoneAudioUnlock();
   try {
     await requestSensors();
     streaming = true;
-    setSteeringMode('tilt');
     enabledAt = performance.now();
     els.gate.classList.add('hide');
     els.remote.classList.remove('asleep');
@@ -454,16 +423,6 @@ async function activateMotion() {
     els.enable.disabled = false;
     setNet(err.message, 'err');
   }
-}
-els.enable.addEventListener('click', activateMotion);
-
-els.buttonsOnly.addEventListener('click', () => {
-  phoneAudioUnlock();
-  setSteeringMode('buttons');
-  els.gate.classList.add('hide');
-  els.remote.classList.remove('asleep');
-  keepAwake();
-  lockUpright();
 });
 
 // ── The remote's buttons ───────────────────────────────────────────────────
@@ -472,7 +431,7 @@ els.buttonsOnly.addEventListener('click', () => {
 function onPress(el, fn, pattern = 10) {
   el.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    if (wheelMode && el !== els.power && el !== els.btnPlus) return;
+    if (wheelMode && el !== els.power) return;
     buzz(pattern);
     fn();
   });
@@ -484,10 +443,7 @@ onPress(els.btnB, () => socket.emit('command', { type: 'button', button: 'B' }),
 // HOME does what it did on the console: back to the menu.
 onPress(els.btnHome, () => socket.emit('command', { type: 'button', button: 'B' }), 10);
 onPress(els.btnMinus, () => socket.emit('command', { type: 'speed', factor: 1 / 1.12 }), 6);
-onPress(els.btnPlus, () => {
-  if (wheelMode) setSteeringMode(steeringMode === 'tilt' ? 'buttons' : 'tilt');
-  else socket.emit('command', { type: 'speed', factor: 1.12 });
-}, 6);
+onPress(els.btnPlus, () => socket.emit('command', { type: 'speed', factor: 1.12 }), 6);
 onPress(els.btn1, () => socket.emit('command', { type: 'recentre' }), 8);
 onPress(els.btn2, () => els.sheet.classList.toggle('open'), 8);
 onPress(els.power, () => speakerTalk(250), [5, 30, 10]);
@@ -507,7 +463,6 @@ function layoutWheelRemote() {
   const w = window.visualViewport?.width || innerWidth, h = window.visualViewport?.height || innerHeight;
   const landscape = w > h;
   const shortSide = Math.min(w, h), longSide = Math.max(w, h);
-  document.body.classList.toggle('wheel-landscape', landscape);
   // Scale the complete face on tablets so buttons grow with the remote.
   document.body.classList.toggle('wheel-tablet', shortSide >= 600);
   document.body.style.setProperty('--remote-scale', String(Math.min((longSide - 64) / 780, (shortSide - 64) / 360)));
@@ -530,7 +485,6 @@ function setWheelMode(on) {
   clearWheelButtons(); wheelMode = on;
   document.body.classList.toggle('wheel-mode', on);
   document.documentElement.classList.toggle('wheel-mode', on);
-  updateSteeringUi();
   els.sheet.classList.remove('open');
   if (on) { screen.orientation?.unlock?.(); layoutWheelRemote(); }
   else {
@@ -542,12 +496,10 @@ function setWheelMode(on) {
 socket.on('feedback', msg => {
   if (msg.type === 'controller-profile' && msg.profile === 'wheel') {
     wheelModeUntil = performance.now() + 2500; setWheelMode(true);
-    if (socket.connected) socket.emit('command', { type: 'steering-mode', mode: steeringMode });
   }
   if (msg.type === 'controller-profile' && msg.profile === 'default') setWheelMode(false);
 });
 const wheelBindings = [[els.btnA, 'A'], [els.btnB, 'B'], [els.btn1, '1'], [els.btn2, '2'],
-  [els.steerLeft, 'left'], [els.steerRight, 'right'], [els.useItem, 'B'],
   [document.querySelector('.dp.u'), 'up'], [document.querySelector('.dp.d'), 'down'],
   [document.querySelector('.dp.l'), 'left'], [document.querySelector('.dp.r'), 'right']];
 for (const [el, button] of wheelBindings) {
@@ -558,9 +510,7 @@ for (const [el, button] of wheelBindings) {
     // Read the rendered crosspad, so menu directions follow the screen at
     // either rotation. Keep physical button identities for racing controls.
     let menuDirection;
-    if (el === els.steerLeft || el === els.steerRight) {
-      menuDirection = button;
-    } else if (['up','down','left','right'].includes(button)) {
+    if (['up','down','left','right'].includes(button)) {
       const b=el.getBoundingClientRect(), d=document.getElementById('dpad').getBoundingClientRect();
       const x=b.x+b.width/2-d.x-d.width/2, y=b.y+b.height/2-d.y-d.height/2;
       menuDirection=Math.abs(x)>Math.abs(y)?(x<0?'left':'right'):(y<0?'up':'down');
