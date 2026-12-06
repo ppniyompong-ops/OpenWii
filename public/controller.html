@@ -8,7 +8,10 @@
 <meta name="theme-color" content="#10141c" />
 <title>Remote — OpenWii</title>
 <style>
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  * {
+    box-sizing: border-box; -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+  }
   html, body {
     margin: 0; height: 100%; overflow: hidden;
     background: radial-gradient(ellipse at 50% 20%, #1a2130, #10141c 70%);
@@ -201,6 +204,23 @@
     body:not(.wheel-mode) #btn-home { width: clamp(32px, calc(6.4 * var(--remote-vh, 1vh)), 50px); height: clamp(32px, calc(6.4 * var(--remote-vh, 1vh)), 50px); }
   }
 
+  /* The classic remote stays compact on phones; on a tablet the same controls
+     use larger hit targets and a wider face so they are comfortable to tap. */
+  @media (min-width: 700px) and (pointer: coarse) {
+    body:not(.wheel-mode) #remote {
+      width: min(72vw, 440px); max-height: min(880px, 94dvh);
+      padding-left: 34px; padding-right: 34px; gap: 10px;
+    }
+    body:not(.wheel-mode) #dpad { width: clamp(144px, 17vh, 168px); height: clamp(144px, 17vh, 168px); }
+    body:not(.wheel-mode) #btn-a { width: clamp(112px, 13vh, 132px); height: clamp(112px, 13vh, 132px); }
+    body:not(.wheel-mode) #btn-b { height: clamp(52px, 6vh, 62px); font-size: 25px; }
+    body:not(.wheel-mode) #row-mid { gap: 30px; }
+    body:not(.wheel-mode) .pill { width: 54px; height: 54px; }
+    body:not(.wheel-mode) #btn-home { width: 62px; height: 62px; }
+    body:not(.wheel-mode) #ones { gap: 12px; }
+    body:not(.wheel-mode) .num { width: 54px; height: 54px; }
+  }
+
   /* ── Wake gate ───────────────────────────────────────────────────────── */
   #gate {
     position: fixed; inset: 0; z-index: 20; display: grid; place-items: center;
@@ -220,6 +240,12 @@
   }
   #enable:active { transform: scale(.98); }
   #enable:disabled { opacity: .4; }
+  #buttons-only {
+    width: 100%; margin-top: 10px; padding: 15px; border-radius: 14px;
+    border: 1px solid #354158; color: #dce6f2; font-size: 15px; font-weight: 650;
+    background: #202a3a;
+  }
+  #buttons-only:active { transform: scale(.98); background: #29384d; }
 
   /* ── Status sheet (button 2) ─────────────────────────────────────────── */
   #sheet {
@@ -246,6 +272,21 @@
 
 /* Wheel profile: large, separated multi-touch pedals with clear Wii labels. */
 #wheel-guide { display:none; }
+.wheel-mode.steering-buttons #dpad { display:none; }
+.steering-controls { display:none; width:100%; flex:none; gap:9px; justify-content:center; }
+.wheel-mode.steering-buttons .steering-controls { display:flex; }
+.steering-control { flex:1; min-width:0; height:clamp(68px,12vh,96px); border-radius:16px;
+  border:1px solid #42556a; color:#edf5fc; font-size:31px; font-weight:800;
+  background:linear-gradient(165deg,#34485d,#202d3c); box-shadow:0 5px 12px #0006,inset 0 1px #ffffff22;
+  touch-action:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+.steering-control:active { transform:scale(.96);filter:brightness(1.25); }
+.steering-control small { color:#c1d4e5; font:800 10px system-ui; letter-spacing:.08em; }
+#use-item { background:linear-gradient(165deg,#bd7d25,#704313);border-color:#e5b35f;font-size:18px; }
+.wheel-mode.steering-buttons #btn-b,
+.wheel-mode.steering-buttons #btn-a + .sp,
+.wheel-mode.steering-buttons #btn-b + .sp { display:none; }
+.wheel-mode.steering-buttons #ones .num { width:clamp(56px,8vh,76px);height:clamp(56px,8vh,76px);font-size:25px; }
+.wheel-mode.steering-buttons.wheel-tablet #ones .num { width:76px;height:76px;font-size:28px; }
 html.wheel-mode, html.wheel-mode body {background:#10141c;color-scheme:dark;}
 /* Paint the entire browser canvas, including landscape safe-area gutters. */
 body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;pointer-events:none;z-index:-1;}
@@ -262,7 +303,12 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
 .wheel-mode #btn-a::after {content:'DRIFT';}
 .wheel-mode #btn-1::after {content:'BRAKE';}
 .wheel-mode #btn-2::after {content:'GAS / OK';white-space:nowrap;}
-.wheel-mode .dp.r::before {content:'ITEM';position:absolute;left:calc(100% + 6px);top:50%;transform:translateY(-50%);font:700 10px system-ui;color:#526c82;}
+.wheel-mode:not(.steering-buttons) .dp.r::before {content:'ITEM';position:absolute;left:calc(100% + 6px);top:50%;transform:translateY(-50%);font:700 10px system-ui;color:#526c82;}
+.wheel-mode.steering-buttons #btn-1::after,.wheel-mode.steering-buttons #btn-2::after {position:absolute;left:calc(100% + 7px);top:50%;transform:translateY(-50%);font:700 10px system-ui;color:#526c82;white-space:nowrap;}
+.wheel-mode.steering-buttons #btn-1::after {content:'BRAKE';}
+.wheel-mode.steering-buttons #btn-2::after {content:'GAS / START';}
+.wheel-mode #btn-plus {position:relative;}
+.wheel-mode #btn-plus::after {content:attr(data-steering);position:absolute;left:calc(100% + 7px);top:50%;transform:translateY(-50%);font:700 10px system-ui;color:#526c82;white-space:nowrap;}
 </style>
 </head>
 <body>
@@ -283,6 +329,12 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
         <button class="dp d" aria-label="down"></button>
       </div>
 
+      <div id="steering-controls" class="steering-controls" aria-label="Race controls">
+        <button type="button" class="steering-control" id="steer-left" aria-label="Steer left">◀<small>LEFT</small></button>
+        <button type="button" class="steering-control" id="use-item" aria-label="Use item">USE<small>ITEM</small></button>
+        <button type="button" class="steering-control" id="steer-right" aria-label="Steer right">▶<small>RIGHT</small></button>
+      </div>
+
       <div class="sp"></div>
       <button id="btn-a">A</button>
       <div class="sp"></div>
@@ -290,9 +342,9 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
       <div class="sp"></div>
 
       <div id="row-mid">
-        <button class="pill" id="btn-minus">−</button>
-        <button class="pill" id="btn-home">⌂</button>
-        <button class="pill" id="btn-plus">+</button>
+        <button class="pill" id="btn-minus" aria-label="Decrease pointer speed">−</button>
+        <button class="pill" id="btn-home" aria-label="Return to game menu">⌂</button>
+        <button class="pill" id="btn-plus" aria-label="Increase pointer speed">+</button>
       </div>
 
       <div class="sp"></div>
@@ -305,8 +357,8 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
       <div class="sp"></div>
 
       <div id="ones">
-        <button class="num" id="btn-1">1</button>
-        <button class="num" id="btn-2">2</button>
+        <button class="num" id="btn-1" aria-label="Re-centre pointer">1</button>
+        <button class="num" id="btn-2" aria-label="Show remote status">2</button>
       </div>
 
       <div class="sp"></div>
@@ -317,8 +369,9 @@ body.wheel-mode::before {content:'';position:fixed;inset:0;background:#10141c;po
   <div id="gate">
     <div class="card">
       <h1>🕹 Wake the remote</h1>
-      <p>Grant motion access, then hold the phone however feels natural and point it at the screen.</p>
+      <p>Choose motion steering or buttons only. In Mario Kart, tap + to switch; use ← / → to steer and ↑ for items.</p>
       <button id="enable">Enable motion sensors</button>
+      <button id="buttons-only">Use buttons only</button>
     </div>
   </div>
 
