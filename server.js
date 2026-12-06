@@ -163,13 +163,14 @@ const slotOf = (socketId) => slots.indexOf(socketId);
 // Online race relay: a room has a hard 12-driver cap. Each browser keeps its
 // own camera and local simulation; only driver transforms are relayed.
 const MAX_RACE_PLAYERS = 8;
-const racePlayers = new Map(); // socket.id -> { room, name, state }
+const RACE_CHARACTERS = ["mario", "luigi", "peach", "yoshi", "toad", "bowser", "donkey-kong", "koopa"];
+const racePlayers = new Map(); // socket.id -> { room, name, character, state }
 const raceRoomName = (room) => "race:" + room;
 function raceRoster(room) {
   return [...racePlayers.entries()]
     .filter(([, player]) => player.room === room)
     .map(([id, player]) => ({
-      id, name: player.name, state: player.state
+      id, name: player.name, character: player.character, state: player.state
     }));
 }
 function emitRaceRoster(room) {
@@ -193,9 +194,13 @@ io.on('connection', (socket) => {
     const room = String(payload.room || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24);
     if (!room) return socket.emit("race-join-error", { message: "Invalid room code" });
     const name = String(payload.name || "Player").replace(/[<>\u0000-\u001f]/g, "").trim().slice(0, 20) || "Player";
+    const requestedCharacter = RACE_CHARACTERS.includes(payload.character) ? payload.character : "mario";
     const current = racePlayers.get(socket.id);
     if (current && current.room === room) {
       current.name = name;
+      if (RACE_CHARACTERS.includes(requestedCharacter) &&
+          !raceRoster(room).some(p => p.id !== socket.id && p.character === requestedCharacter))
+        current.character = requestedCharacter;
       socket.emit("race-roster", { room, max: MAX_RACE_PLAYERS, players: raceRoster(room) });
       emitRaceRoster(room);
       return;
@@ -205,15 +210,35 @@ io.on('connection', (socket) => {
       racePlayers.delete(socket.id);
       emitRaceRoster(current.room);
     }
-    if (raceRoster(room).length >= MAX_RACE_PLAYERS) {
+    const occupied = new Set(raceRoster(room).map(p => p.character));
+    const character = occupied.has(requestedCharacter)
+      ? RACE_CHARACTERS.find(id => !occupied.has(id))
+      : requestedCharacter;
+    if (raceRoster(room).length >= MAX_RACE_PLAYERS || !character) {
       socket.emit("race-room-full", { room, max: MAX_RACE_PLAYERS });
       return;
     }
-    racePlayers.set(socket.id, { room, name, state: null });
+    racePlayers.set(socket.id, { room, name, character, state: null });
     socket.join(raceRoomName(room));
     socket.emit("race-roster", { room, max: MAX_RACE_PLAYERS, players: raceRoster(room) });
     emitRaceRoster(room);
     console.log(`[race] ${name} joined ${room} (${raceRoster(room).length}/${MAX_RACE_PLAYERS})`);
+  });
+
+  socket.on("race-character-select", (payload = {}) => {
+    const player = racePlayers.get(socket.id);
+    if (!player) return;
+    const character = String(payload.character || "");
+    if (!RACE_CHARACTERS.includes(character)) return;
+    const conflict = raceRoster(player.room).find(p => p.id !== socket.id && p.character === character);
+    if (conflict) {
+      socket.emit("race-character-error", {
+        character, assigned: player.character, occupiedBy: conflict.name
+      });
+      return;
+    }
+    player.character = character;
+    emitRaceRoster(player.room);
   });
 
   socket.on("race-start", () => {
