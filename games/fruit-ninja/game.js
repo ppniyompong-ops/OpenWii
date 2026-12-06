@@ -704,7 +704,7 @@ function makeRibbon({ width, colour, opacity, blending }) {
   return mesh;
 }
 
-// Fixed palette by slot — 4 phones max (see server.js's MAX_PLAYERS).
+// Fixed four-colour palette; additional slots cycle through these tints.
 const PLAYER_TINTS = [
   { glow: 0xbfd9ff, core: 0xffffff },   // slot 0 — the original white/blue blade
   { glow: 0xffb3c0, core: 0xff5f6d },   // slot 1 — red

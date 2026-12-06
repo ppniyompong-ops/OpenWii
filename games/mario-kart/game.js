@@ -9,7 +9,7 @@ import { makeHoverGlow, updateHoverGlow } from "./hover-effects.js";
 import { updateDriverLook } from "./driver-look.js";
 import { makeItemModel } from "./item-models.js";
 import { updateHeldItem, heldItemOrigin } from "./held-item.js";
-import { rivalVisible } from "./rival-visibility.js";
+import { playerViewLayout, createPlayerNameplate } from "./player-view.js";
 import { driverCameraAnchor } from "./driver-camera-anchor.js";
 import { clearChaseView, clearanceLookTarget, smoothChaseCorrection } from "./chase-clearance.js";
 import { stadiumBroadcast } from "./stadium-broadcast.js";
@@ -65,6 +65,7 @@ const $ = (id) => document.getElementById(id),
   canvas = $("game"),
   V = THREE.Vector3;
 await loadSourcePortraits();
+if (document.fonts?.load) await document.fonts.load("900 86px KartMessage");
 const renderedItemIcons=itemPortraits();
 const updateItemReel=itemRoulette($("item-icon"),{...ITEM_ICONS,...renderedItemIcons},ITEMS);
 const updateBoostScreen=boostScreen($("speed-lines"));
@@ -82,6 +83,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
@@ -93,6 +95,23 @@ const camera = new THREE.PerspectiveCamera(
   innerWidth / innerHeight,
   0.2,
   1100,
+);
+function makeCameraRig(viewCamera) {
+  return {
+    camera: viewCamera,
+    camTarget: new V(),
+    unconstrainedEye: new V(),
+    sceneryOffset: new V(),
+    cameraAimTarget: new V(),
+    cameraAim: new V(),
+    cameraUp: new V(0, 1, 0),
+    initialized: false,
+    lastFlightCamera: null,
+    landingCamera: null,
+  };
+}
+const cameraRigs = Array.from({ length: 8 }, (_, slot) =>
+  makeCameraRig(slot === 0 ? camera : new THREE.PerspectiveCamera(59, 1, 0.2, 1100)),
 );
 const pmrem = new THREE.PMREMGenerator(renderer);
 const room = new RoomEnvironment();
@@ -130,42 +149,34 @@ const trackLights = [-2, -1, 0, 1, 2].map((side) => {
   scene.add(light, light.target);
   return light;
 });
-const renderTarget = new THREE.WebGLRenderTarget(innerWidth, innerHeight, {
-  type: THREE.HalfFloatType,
-  samples: 4,
-});
-const composer = new EffectComposer(renderer, renderTarget);
-composer.addPass(new RenderPass(scene, camera));
-const ambientOcclusion = new GTAOPass(scene, camera, innerWidth, innerHeight);
-ambientOcclusion.updateGtaoMaterial({
-  radius: 2.2,
-  thickness: 1.1,
-  distanceExponent: 1.5,
-  samples: 8,
-});
-ambientOcclusion.updatePdMaterial({
-  radius: 4,
-  samples: 8,
-  depthPhi: 3,
-  normalPhi: 3,
-});
-ambientOcclusion.blendIntensity = 0.6;
-composer.addPass(ambientOcclusion);
-const bloom = new UnrealBloomPass(
-  new THREE.Vector2(innerWidth, innerHeight),
-  0.18,
-  0.4,
-  2.1,
-);
-composer.addPass(bloom);
-const outputPass = new OutputPass();
-// This is an opaque full-screen game. Transparent pickups and postprocessing
-// must not punch alpha holes through the final image into the page background.
-outputPass.material.fragmentShader = outputPass.material.fragmentShader.replace(
-  "gl_FragColor = texture2D( tDiffuse, vUv );",
-  "gl_FragColor = vec4(texture2D( tDiffuse, vUv ).rgb, 1.0);",
-);
-composer.addPass(outputPass);
+function makeRenderPipeline(viewCamera, samples) {
+  const target = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    samples,
+  });
+  const viewComposer = new EffectComposer(renderer, target);
+  const renderPass = new RenderPass(scene, viewCamera);
+  const ao = new GTAOPass(scene, viewCamera, 1, 1);
+  ao.updateGtaoMaterial({ radius: 2.2, thickness: 1.1, distanceExponent: 1.5, samples: 8 });
+  ao.updatePdMaterial({ radius: 4, samples: 8, depthPhi: 3, normalPhi: 3 });
+  ao.blendIntensity = 0.6;
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.18, 0.4, 2.1);
+  const output = new OutputPass();
+  // Transparent pickups and postprocessing must not punch alpha holes through
+  // a player viewport into the page background.
+  output.material.fragmentShader = output.material.fragmentShader.replace(
+    "gl_FragColor = texture2D( tDiffuse, vUv );",
+    "gl_FragColor = vec4(texture2D( tDiffuse, vUv ).rgb, 1.0);",
+  );
+  viewComposer.addPass(renderPass);
+  viewComposer.addPass(ao);
+  viewComposer.addPass(bloomPass);
+  viewComposer.addPass(output);
+  return { camera: viewCamera, composer: viewComposer, renderPass, ao, bloom: bloomPass };
+}
+const renderPipelines = cameraRigs.map((rig, slot) => makeRenderPipeline(rig.camera, slot === 0 ? 4 : 2));
+const composer = renderPipelines[0].composer;
+const ambientOcclusion = renderPipelines[0].ao;
 const coursePreference = new URLSearchParams(location.search).get('sourceCourse');
 let courseDescriptor = null;
 if (coursePreference !== '0') {
@@ -263,15 +274,23 @@ let selected = "mario",
   lastFrame = performance.now(),
   resultsShown = false, resultsPresentation = null;
 const audio = new KartAudio(),
-  wheel = new WheelInput({
-    invert: localStorage.getItem("openwii.chargeInvert2") === "1",
-  }),
+  wheels = Array.from({ length: 8 }, (_, slot) => new WheelInput({
+    invert: slot === 0 && localStorage.getItem("openwii.chargeInvert2") === "1",
+  })),
+  wheel = wheels[0],
   keys = new Set();
-let captureUntil = performance.now() + 3000,
+let captureUntil = Array.from({ length: 8 }, () => performance.now() + 3000),
+  connectedSlots = new Set(),
+  viewSlots = [0],
+  viewLayout = playerViewLayout([0], innerWidth, innerHeight),
   usingPhone = false,
-  phoneHadGas = false,
-  lastRemoteItem = false,
-  itemPulse = false;
+  itemPulses = Array(8).fill(false),
+  lastRemoteItems = Array(8).fill(false),
+  remoteEverConnected = Array(8).fill(false),
+  hitUntilBySlot = Array(8).fill(0),
+  playerNoteText = Array(8).fill(""),
+  playerNoteUntil = Array(8).fill(0),
+  latestRemoteInputs = Array.from({ length: 8 }, () => ({ live: false, gas: false, status: "Waiting for remote" }));
 const karts = [];
 const onlinePlayers = new Map();
 let onlineRoomCode = new URLSearchParams(location.search).get("room") || Math.random().toString(36).slice(2, 8).toUpperCase();
@@ -349,15 +368,18 @@ function updateOnlinePlayers(dt) {
   }
 }
 
+const splitHudNodes = new Map();
 // Emissive exhaust sheets have no solid surface for ambient occlusion.
 // GTAO overrides mesh materials, so shader transparency alone cannot exclude them.
-const renderOcclusion = ambientOcclusion.render.bind(ambientOcclusion);
-ambientOcclusion.render = (...args) => {
-  const active = karts.map(k => k.boostEffect).filter(effect => effect.visible);
-  for (const effect of active) effect.visible = false;
-  try { renderOcclusion(...args); }
-  finally { for (const effect of active) effect.visible = true; }
-};
+for (const pipeline of renderPipelines) {
+  const renderOcclusion = pipeline.ao.render.bind(pipeline.ao);
+  pipeline.ao.render = (...args) => {
+    const active = karts.map(k => k.boostEffect).filter(effect => effect.visible);
+    for (const effect of active) effect.visible = false;
+    try { renderOcclusion(...args); }
+    finally { for (const effect of active) effect.visible = true; }
+  };
+}
 const shadowTexture = canvasTexture(64, 64, (ctx, w, h) => {
   const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
   g.addColorStop(0, "#0009");
@@ -365,6 +387,88 @@ const shadowTexture = canvasTexture(64, 64, (ctx, w, h) => {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 });
+function updateSplitVisibility() {
+  const active = (viewSlots.length > 1 || viewSlots[0] !== 0)
+    && !["ready", "results"].includes(race?.state);
+  document.body.classList.toggle("multiplayer-race", active);
+  $("split-hud").hidden = !active;
+}
+function syncPlayerViews() {
+  viewSlots = connectedSlots.size
+    ? [...connectedSlots].filter((slot) => slot >= 0 && slot < 8).sort((a, b) => a - b)
+    : [0];
+  if (!viewSlots.length) viewSlots = [0];
+  viewLayout = playerViewLayout(viewSlots, innerWidth, innerHeight);
+  const overlay = $("split-hud");
+  overlay.style.gridTemplateColumns = `repeat(${viewLayout.columns}, minmax(0, 1fr))`;
+  overlay.style.gridTemplateRows = `repeat(${viewLayout.rows}, minmax(0, 1fr))`;
+  overlay.replaceChildren();
+  splitHudNodes.clear();
+
+  if (viewLayout.centerCell !== null) {
+    const card = document.createElement("div");
+    card.className = "split-center";
+    card.style.gridArea = "2 / 2";
+    card.innerHTML = `<b>MARIO KART</b><span>8 DRIVERS · MUSHROOM CUP</span>`;
+    overlay.append(card);
+  }
+
+  for (const view of viewLayout.views) {
+    const racer = race?.racers[view.slot];
+    if (!racer) continue;
+    const panel = document.createElement("section");
+    panel.className = "split-player";
+    panel.style.gridArea = `${view.row + 1} / ${view.column + 1}`;
+    panel.style.setProperty("--driver-color", racer.character.color);
+    panel.innerHTML = `<div class="split-id"><b class="split-slot"></b><span class="split-name"></span></div><div class="split-rank"></div><div class="split-lap"></div><div class="split-item"></div><div class="split-speed"></div><div class="split-note"></div>`;
+    panel.querySelector(".split-slot").textContent = `P${view.slot + 1}`;
+    panel.querySelector(".split-name").textContent = racer.character.name.toUpperCase();
+    overlay.append(panel);
+    splitHudNodes.set(view.slot, {
+      panel,
+      rank: panel.querySelector(".split-rank"),
+      lap: panel.querySelector(".split-lap"),
+      item: panel.querySelector(".split-item"),
+      speed: panel.querySelector(".split-speed"),
+      note: panel.querySelector(".split-note"),
+    });
+  }
+
+  for (const view of viewLayout.views) {
+    const pipeline = renderPipelines[view.slot];
+    const rig = cameraRigs[view.slot];
+    if (!pipeline || !rig) continue;
+    rig.camera.aspect = view.width / Math.max(1, view.height);
+    rig.camera.updateProjectionMatrix();
+    pipeline.renderPass.camera = rig.camera;
+    pipeline.ao.camera = rig.camera;
+    pipeline.composer.setPixelRatio(viewSlots.length === 1 ? Math.min(devicePixelRatio, 1.6) : 1);
+    pipeline.composer.setSize(view.width, view.height);
+  }
+  updateSplitVisibility();
+}
+function updateSplitHud(now) {
+  for (const [slot, ui] of splitHudNodes) {
+    const racer = race.racers[slot];
+    const remote = latestRemoteInputs[slot];
+    ui.rank.textContent = ordinal(race.position(racer)).toUpperCase();
+    ui.lap.textContent = `LAP ${Math.min(racer.lap, race.laps)} / ${race.laps}`;
+    ui.speed.innerHTML = `${Math.round(Math.abs(racer.speed) * 3.6)}<small>KM/H</small>`;
+    ui.item.textContent = racer.item ? racer.item.replaceAll("-", " ").toUpperCase() : "ITEM READY";
+    ui.item.style.opacity = racer.item || racer.roulette > 0 ? "1" : ".58";
+    ui.panel.classList.toggle("hit", race.time < hitUntilBySlot[slot]);
+    let note = playerNoteUntil[slot] > race.time ? playerNoteText[slot] : "";
+    if (race.state === "countdown") {
+      note = connectedSlots.has(slot) && !wheels[slot].armed
+        ? "HOLD LEVEL TO CALIBRATE"
+        : race.count > 0 ? String(race.count) : "GO!";
+    } else if (!remote.live && connectedSlots.has(slot) && !note) {
+      note = "WAITING FOR MOTION";
+    }
+    ui.note.textContent = note;
+    ui.note.hidden = !note;
+  }
+}
 function constructRace() {
   race = new Race({
     character: selected,
@@ -379,17 +483,34 @@ function constructRace() {
   for (const k of karts) {
     k.disposed = true;
     scene.remove(k.root, k.shadow);
+    k.nameplate?.material?.map?.dispose();
+    k.nameplate?.material?.dispose();
     disposeModel(k.root);
     k.shadow.geometry.dispose();
     k.shadow.material.dispose();
   }
   karts.length = 0;
+  cameraRigs.forEach((rig) => {
+    rig.initialized = false;
+    rig.lastFlightCamera = null;
+    rig.landingCamera = null;
+    rig.sceneryOffset.set(0, 0, 0);
+    rig.camera.clearViewOffset();
+  });
+  wheels.forEach((input) => input.reset());
+  captureUntil.fill(performance.now() + 3000);
+  itemPulses.fill(false);
+  lastRemoteItems.fill(false);
+  hitUntilBySlot.fill(0);
+  playerNoteText.fill("");
+  playerNoteUntil.fill(0);
   for (const r of race.racers) {
     const root = new THREE.Group(),
       model = proceduralKart(r.character.id),
       glider = makeGlider(r.character.color,r.character.id),
-      hover = makeHoverGlow(),starAura=makeStarAura(),boostEffect=makeBoostEffect();
-    root.add(model, glider, hover,starAura,boostEffect);
+      hover = makeHoverGlow(),starAura=makeStarAura(),boostEffect=makeBoostEffect(),
+      nameplate = createPlayerNameplate(THREE, r.character, r.id);
+    root.add(model, glider, hover,starAura,boostEffect,nameplate);
     scene.add(root);
     const shadow = new THREE.Mesh(
       new THREE.PlaneGeometry(3.8, 4.4),
@@ -405,6 +526,7 @@ function constructRace() {
       id: r.character.id,
       root,
       model,
+      nameplate,
       glider,
       hover,
       starAura,
@@ -441,42 +563,43 @@ function constructRace() {
   $("results").hidden = true;
   $("pause").hidden = true;
   paused = false;
+  syncPlayerViews();
 }
 const link = new GameLink({
   onOrientation: (sample, slot) => {
-    if (slot !== 0) return;
+    if (!Number.isInteger(slot) || slot < 0 || slot >= wheels.length) return;
     usingPhone = true;
-    wheel.sample(sample, performance.now(), {
-      canCapture:
-        race?.state === "ready" ||
-        race?.state === "countdown" ||
-        performance.now() < captureUntil,
+    const now = performance.now();
+    const input = wheels[slot];
+    input.sample(sample, now, {
+      canCapture: !input.ref || race?.state === "ready" || race?.state === "countdown" || now < captureUntil[slot],
     });
   },
   onCommand: (cmd, slot) => {
-    if (slot !== 0) return;
+    if (!Number.isInteger(slot) || slot < 0 || slot >= wheels.length) return;
     const now = performance.now();
-    if (['steering-mode', 'buttons', 'button', 'button-up'].includes(cmd.type)) usingPhone = true;
-    wheel.command(cmd, now);
-    if (cmd.type === "home") {
+    const input = wheels[slot];
+    if (["steering-mode", "buttons", "button", "button-up"].includes(cmd.type)) usingPhone = true;
+    input.command(cmd, now);
+    if (cmd.type === "home" && slot === 0) {
       audio.ui('cancel').then(()=>setTimeout(()=>location.href="/",100));
       return;
     }
     if (cmd.type === "recentre" || cmd.type === "calibrate") {
-      wheel.reset();
-      captureUntil = now + 10000;
-      if (race?.state === "racing")
-        pause("Level the wheel for a moment, then press 2 or Enter.");
+      input.reset();
+      captureUntil[slot] = now + 10000;
+      playerNoteText[slot] = "HOLD LEVEL TO RECENTER";
+      playerNoteUntil[slot] = race.time + 2;
     }
     if (cmd.type === 'button' && cmd.pressed !== false) {
       if (cmd.button === '2' && (paused || ['ready','results'].includes(race.state))) confirm();
-      if (race.state === 'ready') {
+      if (race.state === 'ready' && slot === 0) {
         if (['left','right','up','down'].includes(cmd.button)) navigateDriver(cmd.menuDirection || cmd.button);
         if (cmd.button === '1') cancelDriver();
       } else if (!paused && (
-        (wheel.steeringMode === 'buttons' && cmd.button === 'up')
-        || (wheel.steeringMode !== 'buttons' && cmd.button === 'right')
-      )) itemPulse = true;
+        (input.steeringMode === 'buttons' && cmd.button === 'up')
+        || (input.steeringMode !== 'buttons' && cmd.button === 'right')
+      )) itemPulses[slot] = true;
     }
   },
   onRaceRoster: (payload) => {
@@ -520,15 +643,21 @@ const link = new GameLink({
     refreshCharacterAvailability();
   },
   onPresence: (p) => {
-    $("connection").textContent = (p.controller
-      ? "PHONE CONNECTED · P1"
-      : "KEYBOARD READY") + ` · ONLINE ${onlineCount}/8`;
-    if (!p.controller) {
-      wheel.release();
-      if (usingPhone && race?.state === "racing")
-        pause("Phone disconnected. Reconnect or continue with the keyboard.");
-      usingPhone = false;
+    const nextSlots = new Set((p.slots || [])
+      .filter((entry) => entry.occupied && entry.slot >= 0 && entry.slot < wheels.length)
+      .map((entry) => entry.slot));
+    for (const slot of connectedSlots) {
+      if (nextSlots.has(slot)) continue;
+      wheels[slot].release();
+      latestRemoteInputs[slot] = { live: false, gas: false, status: "Disconnected" };
     }
+    connectedSlots = nextSlots;
+    for (const slot of nextSlots) remoteEverConnected[slot] = true;
+    usingPhone = p.controller > 0;
+    $("connection").textContent = p.controller
+      ? `PHONES ${p.controller}/8 · ${[...nextSlots].map((slot) => `P${slot + 1}`).join(" · ")} · ONLINE ${onlineCount}/8`
+      : `KEYBOARD READY · UP TO 8 PHONES · ONLINE ${onlineCount}/8`;
+    syncPlayerViews();
     sendProfile();
   },
 });
@@ -563,26 +692,35 @@ $("race-share").addEventListener("click", async () => {
 connectOnlineRoom();
 
 function sendProfile() {
-  link.feedback({ type: "controller-profile", profile: "wheel", slot: 0 });
+  for (const slot of connectedSlots)
+    link.feedback({ type: "controller-profile", profile: "wheel", slot });
 }
 const profileTimer = setInterval(sendProfile, 850);
 function onEvent(e) {
+  const racer = race?.racers[e.racer] || race?.player;
+  const slot = Number.isInteger(e.racer) ? e.racer : 0;
+  const feedbackToRacer = (message) => {
+    if (connectedSlots.has(slot)) link.feedback({ ...message, slot });
+  };
   if(e.type==='box' && race.boxes[e.box]){const b=race.boxes[e.box];effects.box(surfaceAt(b.s,b.lateral),race.time);}
   if(e.type==='contact'){
-    burst(race.racers[e.racer],5,'#fff1b8');
-    if(e.racer===0)link.feedback({type:'rumble',pattern:[35],slot:0});
+    burst(racer,5,'#fff1b8');
+    feedbackToRacer({type:'rumble',pattern:[35]});
   }
   if(e.type==='hit' && race?.racers[e.racer]){
-    const r=race.racers[e.racer];burst(r,28,e.cause==='blue'?'#98dbff':'#fff0a0');
+    burst(racer,28,e.cause==='blue'?'#98dbff':'#fff0a0');
     if(e.cause==='blue'){
       const ball=new THREE.Mesh(new THREE.SphereGeometry(1,32,20),new THREE.MeshBasicMaterial({color:'#b9eaff',transparent:true,opacity:.65,depthWrite:false,blending:THREE.AdditiveBlending}));
-      ball.position.set(r.x,r.y+1,r.z);scene.add(ball);itemImpacts.push({mesh:ball,start:race.time});
+      ball.position.set(racer.x,racer.y+1,racer.z);scene.add(ball);itemImpacts.push({mesh:ball,start:race.time});
     }
   }
   audio.event(e, race);
-  if (e.racer !== 0) return;
-  if(e.type==='useItem'){$('item-frame').dataset.used=String(race.time);$('item-icon').animate([{transform:'scale(1)',opacity:1},{transform:'scale(1.3)',opacity:0}],{duration:150});}
-  if(e.type==='itemReady')$('item-frame').animate([{filter:'brightness(2)',transform:'scale(1.15)'},{filter:'brightness(1)',transform:'scale(1)'}],{duration:250});
+  if (e.racer === 0 && e.type === 'useItem') {
+    $('item-frame').dataset.used=String(race.time);
+    $('item-icon').animate([{transform:'scale(1)',opacity:1},{transform:'scale(1.3)',opacity:0}],{duration:150});
+  }
+  if (e.racer === 0 && e.type === 'itemReady')
+    $('item-frame').animate([{filter:'brightness(2)',transform:'scale(1.15)'},{filter:'brightness(1)',transform:'scale(1)'}],{duration:250});
   const labels = {
     rocket: "ROCKET START!",
     burnout: "TOO EARLY!",
@@ -598,22 +736,25 @@ function onEvent(e) {
     bump: "SPIN BOOST!",
   };
   if (labels[e.type]) {
-    $('notice').dataset.kind=e.type;
-    $('notice').innerHTML=e.type==='finish'?raceLettering('FINISH!'):['lap','finalLap'].includes(e.type)?'<div class="lap-sign"></div>':labels[e.type];
-    if(['lap','finalLap'].includes(e.type))$('notice').firstElementChild.innerHTML=lapBoard(e.type==='finalLap'?3:2);
-    $('notice').getAnimations().forEach(a=>a.cancel());
-    $('notice').animate(e.type==='finish'?[{opacity:0,scale:'1.45'},{opacity:1,scale:'1',offset:.22},{opacity:1,scale:'1'}]:[{opacity:0,translate:'70px 0'},{opacity:1,translate:'0 0',offset:.2},{opacity:1,translate:'0 0',offset:.8},{opacity:0,translate:'20px -25px'}],{duration:1500});
-    $("notice").dataset.essential = String(
-      ["lap", "finalLap", "finish"].includes(e.type),
-    );
-    noticeUntil = race?.time + 1.5;
+    playerNoteText[slot] = labels[e.type];
+    playerNoteUntil[slot] = race.time + 1.5;
+    if (e.racer === 0) {
+      $('notice').dataset.kind=e.type;
+      $('notice').innerHTML=e.type==='finish'?raceLettering('FINISH!'):['lap','finalLap'].includes(e.type)?'<div class="lap-sign"></div>':labels[e.type];
+      if(['lap','finalLap'].includes(e.type))$('notice').firstElementChild.innerHTML=lapBoard(e.type==='finalLap'?3:2);
+      $('notice').getAnimations().forEach(a=>a.cancel());
+      $('notice').animate(e.type==='finish'?[{opacity:0,scale:'1.45'},{opacity:1,scale:'1',offset:.22},{opacity:1,scale:'1'}]:[{opacity:0,translate:'70px 0'},{opacity:1,translate:'0 0',offset:.2},{opacity:1,translate:'0 0',offset:.8},{opacity:0,translate:'20px -25px'}],{duration:1500});
+      $("notice").dataset.essential = String(["lap", "finalLap", "finish"].includes(e.type));
+      noticeUntil = race.time + 1.5;
+    }
   }
   if (e.type === "hit") {
-    hitUntil = (race?.time || 0) + 1;
-    burst(race.player, 36, "#ffd755");
-    link.feedback({ type: "rumble", pattern: [80, 40, 80], slot: 0 });
+    hitUntilBySlot[slot] = race.time + 1;
+    if (slot === 0) hitUntil = race.time + 1;
+    burst(racer, 36, "#ffd755");
+    feedbackToRacer({ type: "rumble", pattern: [80, 40, 80] });
   }
-  if (e.type === "coin") burst(race.player, 10, "#ffdf46");
+  if (e.type === "coin") burst(racer, 10, "#ffdf46");
 }
 let starting = false;
 function cancelDriver() {
@@ -683,8 +824,9 @@ function begin(fromNetwork = false) {
   starting = false;
   button.disabled = false;
   button.innerHTML = label;
-  wheel.reset();
-  captureUntil = performance.now() + 3000;
+  wheels.forEach((input) => input.reset());
+  captureUntil.fill(performance.now() + 3000);
+  itemPulses.fill(false);
   race.start();
   if (!fromNetwork) link.startRace();
   $("intro").hidden = true;
@@ -692,6 +834,7 @@ function begin(fromNetwork = false) {
   $("hud").hidden = false;
   $("results").hidden = true;
   noticeUntil = 0;
+  updateSplitVisibility();
 }
 function confirm() {
   if (paused) {
@@ -732,7 +875,7 @@ function pause(reason = "Take a breath. The race will wait.") {
   paused = true;
   $("hud").getAnimations({subtree:true}).forEach(a=>a.pause());
   keys.clear();
-  wheel.release();
+  wheels.forEach((input) => input.release());
   $("pause-reason").textContent = reason;
   $("pause").hidden = false;
   audio.engine.ctx?.suspend();
@@ -776,12 +919,12 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.code === 'Escape' && race.state === 'ready') { cancelDriver(); return; }
   if (e.code === "Enter") confirm();
-  if (e.code === "Space") itemPulse = true;
+  if (e.code === "Space") itemPulses[0] = true;
   if (e.code === "Escape") paused ? resume() : pause();
   if (e.code === "KeyR") {
     wheel.reset();
-    captureUntil = performance.now() + 10000;
-    if (usingPhone && race.state === "racing")
+    captureUntil[0] = performance.now() + 10000;
+    if (connectedSlots.has(0) && race.state === "racing")
       pause("Level the wheel for a moment, then press 2 or Enter.");
   }
   if (e.code === "KeyI") {
@@ -801,7 +944,8 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", () => {
   clearInterval(profileTimer);
-  link.feedback({ type: "controller-profile", profile: "default", slot: 0 });
+  for (const slot of connectedSlots)
+    link.feedback({ type: "controller-profile", profile: "default", slot });
   audio.stop();
 });
 // Pickups: shared geometries, predictable pools, no allocation as racers lap.
@@ -1025,20 +1169,105 @@ function burst(r, n, color) {
 }
 const objectMeshes = new Map();
 const itemImpacts=[];
-const camTarget = new V(),
-  unconstrainedEye = new V(),
-  sceneryOffset = new V(),
-  cameraAimTarget = new V(),
-  cameraAim = new V(),
-  cameraUp = new V(0, 1, 0);
 const basis = new THREE.Matrix4(),
   basisX = new V(),
   basisY = new V(),
   basisZ = new V();
 const frameTimes = [];
 let previousDrawTime = 0;
-let initializedCamera = false;
-let lastFlightCamera = null, landingCamera = null;
+function updateCameraFor(slot, dt, now) {
+  const p = race.racers[slot];
+  const k = karts[slot];
+  const rig = cameraRigs[slot];
+  const camera = rig.camera;
+  const viewport = viewLayout.views.find((view) => view.slot === slot)
+    || { width: innerWidth, height: innerHeight };
+  const desired = chasePose(p.jump ? { ...p, surfaceForward: null, surfaceNormal: { x: 0, y: 1, z: 0 } } : p);
+
+  if (activeSurfaceTrack && race.state === "racing" && !debug.snapCamera) {
+    if (p.gliding) {
+      rig.lastFlightCamera = { eye: {}, aim: {}, up: { ...desired.up } };
+      for (const axis of ["x", "y", "z"]) {
+        rig.lastFlightCamera.eye[axis] = desired.eye[axis] - p[axis];
+        rig.lastFlightCamera.aim[axis] = desired.aim[axis] - p[axis];
+      }
+      rig.landingCamera = null;
+    } else {
+      if (rig.lastFlightCamera) {
+        rig.landingCamera = { ...rig.lastFlightCamera, started: race.time };
+        rig.lastFlightCamera = null;
+      }
+      if (rig.landingCamera) {
+        const blend = THREE.MathUtils.smoothstep(race.time - rig.landingCamera.started, 0, .45);
+        for (const axis of ["x", "y", "z"]) {
+          desired.eye[axis] = THREE.MathUtils.lerp(p[axis] + rig.landingCamera.eye[axis], desired.eye[axis], blend);
+          desired.aim[axis] = THREE.MathUtils.lerp(p[axis] + rig.landingCamera.aim[axis], desired.aim[axis], blend);
+          desired.up[axis] = THREE.MathUtils.lerp(rig.landingCamera.up[axis], desired.up[axis], blend);
+        }
+        if (blend === 1) rig.landingCamera = null;
+      }
+    }
+  } else {
+    rig.lastFlightCamera = rig.landingCamera = null;
+  }
+
+  const finishBlend = p.finishTime === null
+    ? 0
+    : THREE.MathUtils.smoothstep(race.time - (p.finishedAt ?? race.finishedAt ?? race.time), 0, .9);
+  if (p.finishTime !== null) {
+    const frame = roadFrame(p.s, p.lateral, p.heading, p.surfaceForward, p.surfaceNormal);
+    const orbit = Math.PI * (1 - finishBlend), radius = THREE.MathUtils.lerp(9.6, 8, finishBlend);
+    for (const axis of ["x", "y", "z"]) {
+      desired.eye[axis] = p[axis] + radius * (frame.forward[axis] * Math.cos(orbit) + frame.right[axis] * Math.sin(orbit)) + frame.up[axis] * THREE.MathUtils.lerp(3.65, 2.8, finishBlend);
+      desired.aim[axis] = THREE.MathUtils.lerp(desired.aim[axis], p[axis] + frame.up[axis] * 1.4, finishBlend);
+    }
+  }
+
+  if (race.state === "ready") {
+    const t = -p.heading - Math.PI * .31 + Math.sin(now * .00008) * .045;
+    rig.camTarget.set(p.x + Math.cos(t) * 7.6, p.y + 3.7, p.z + Math.sin(t) * 7.6);
+    rig.cameraAimTarget.set(p.x - Math.sin(t) * 2.65, p.y + 1.3, p.z + Math.cos(t) * 2.65);
+    rig.cameraUp.set(0, 1, 0);
+  } else {
+    rig.camTarget.set(desired.eye.x, desired.eye.y, desired.eye.z);
+    rig.cameraAimTarget.set(desired.aim.x, desired.aim.y, desired.aim.z);
+    rig.cameraUp.lerp(new V(desired.up.x, desired.up.y, desired.up.z), 1 - Math.exp(-dt * 7)).normalize();
+  }
+  if (!rig.initialized || debug.snapCamera) {
+    rig.unconstrainedEye.copy(rig.camTarget);
+    rig.sceneryOffset.set(0, 0, 0);
+    rig.cameraAim.copy(rig.cameraAimTarget);
+    rig.cameraUp.set(desired.up.x, desired.up.y, desired.up.z);
+    if (race.state === "ready") rig.cameraUp.set(0, 1, 0);
+    rig.initialized = true;
+  } else {
+    rig.unconstrainedEye.lerp(rig.camTarget, 1 - Math.exp(-dt * 13));
+    rig.cameraAim.lerp(rig.cameraAimTarget, 1 - Math.exp(-dt * 13));
+  }
+
+  const before = cameraClearance(rig.unconstrainedEye, p.s);
+  camera.position.copy(before);
+  const normal = activeSurfaceTrack && !p.gliding
+    ? p.surfaceNormal || surfaceAt(p.s, p.lateral).normal
+    : { x: 0, y: 1, z: 0 };
+  const focus = new V(p.x + normal.x * 1.3, p.y + normal.y * 1.3, p.z + normal.z * 1.3);
+  const head = driverCameraAnchor(k.model, focus);
+  const upperHead = driverCameraAnchor(k.model, focus, true);
+  const resolved = clearChaseView(focus, head, camera.position, new V(normal.x, normal.y, normal.z), avoidScenery, upperHead);
+  camera.position.copy(smoothChaseCorrection(before, resolved, focus, upperHead, avoidScenery, rig.sceneryOffset, dt));
+  camera.position.copy(cameraClearance(camera.position, p.s));
+  camera.up.copy(rig.cameraUp);
+  camera.lookAt(clearanceLookTarget(before, camera.position, head, rig.cameraAim));
+
+  const feedback = slot === 0
+    ? boostFeedback
+    : { strength: clamp((p.boost || 0) / 1.8, 0, 1), kick: 0 };
+  camera.fov += (57 + feedback.strength * 5 + feedback.kick * 2 + (p.gliding ? 3 : 0) - camera.fov) * (1 - Math.exp(-dt * 6));
+  if (finishBlend > 0) camera.setViewOffset(viewport.width, viewport.height, viewport.width * .22 * finishBlend, 0, viewport.width, viewport.height);
+  else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+  return camera;
+}
 function draw(dt, now) {
   const p = race.player,
     time = race.time;
@@ -1049,7 +1278,10 @@ function draw(dt, now) {
   for (const [i, r] of race.racers.entries()) {
     const k = karts[i],
       path = activeSurfaceTrack ? surfaceAt(r.s,r.lateral) : trackAt(r.s);
-    const cast = i === 0 || Math.hypot(r.x - p.x, r.z - p.z) < 18;
+    const cast = viewSlots.some((slot) => {
+      const driver = race.racers[slot];
+      return driver && Math.hypot(r.x - driver.x, r.z - driver.z) < 18;
+    });
     if (k.cast !== cast) {
       k.model.traverse((o) => {
         if (o.isMesh) o.castShadow = cast;
@@ -1130,11 +1362,11 @@ function draw(dt, now) {
   updateOnlinePlayers(dt);
   effects.update(paused?0:dt,innerHeight);
   for (const [i, m] of coinMeshes.entries()) {
-    m.visible = race.coins[i].respawn === 0 && m.getWorldPosition(basisX).distanceTo(camera.position) > 1.6;
+    m.visible = race.coins[i].respawn === 0;
     m.rotation.z = now * 0.003;
   }
   for (const [i, g] of boxMeshes.entries()) {
-    g.visible = race.boxes[i].respawn === 0 && g.getWorldPosition(basisX).distanceTo(camera.position) > 1.2;
+    g.visible = race.boxes[i].respawn === 0;
     g.rotation.y = now * 0.001;
     g.rotation.z = Math.sin(now * 0.001 + i) * 0.2;
   }
@@ -1189,91 +1421,7 @@ function draw(dt, now) {
   particleGeo.attributes.position.needsUpdate = true;
   particleGeo.attributes.color.needsUpdate = true;
   boostFeedback=updateBoostScreen(race.time,p.boost);
-  const desired = chasePose(p.jump?{...p,surfaceForward:null,surfaceNormal:{x:0,y:1,z:0}}:p);
-  // Blend camera offsets after contact so the steep flight camera does not
-  // drop instantly to ground chase height. Keep following the moving kart;
-  // geometry clearance still runs below after smoothing.
-  if (activeSurfaceTrack && race.state === "racing" && !debug.snapCamera) {
-    if (p.gliding) {
-      lastFlightCamera = {eye: {}, aim: {}, up: {...desired.up}};
-      for (const axis of ["x", "y", "z"]) {
-        lastFlightCamera.eye[axis] = desired.eye[axis] - p[axis];
-        lastFlightCamera.aim[axis] = desired.aim[axis] - p[axis];
-      }
-      landingCamera = null;
-    } else {
-      if (lastFlightCamera) {
-        landingCamera = {...lastFlightCamera, started: race.time};
-        lastFlightCamera = null;
-      }
-      if (landingCamera) {
-        const blend = THREE.MathUtils.smoothstep(race.time - landingCamera.started, 0, .45);
-        for (const axis of ["x", "y", "z"]) {
-          desired.eye[axis] = THREE.MathUtils.lerp(p[axis] + landingCamera.eye[axis], desired.eye[axis], blend);
-          desired.aim[axis] = THREE.MathUtils.lerp(p[axis] + landingCamera.aim[axis], desired.aim[axis], blend);
-          desired.up[axis] = THREE.MathUtils.lerp(landingCamera.up[axis], desired.up[axis], blend);
-        }
-        if (blend === 1) landingCamera = null;
-      }
-    }
-  } else {
-    lastFlightCamera = landingCamera = null;
-  }
-  const finishBlend = p.finishTime === null ? 0 : THREE.MathUtils.smoothstep(race.time - (race.finishedAt ?? race.time), 0, .9);
-  if (p.finishTime !== null) {
-    const basis = roadFrame(p.s, p.lateral, p.heading, p.surfaceForward, p.surfaceNormal);
-    const angle = Math.PI * (1 - finishBlend), radius = THREE.MathUtils.lerp(9.6, 8, finishBlend);
-    for (const axis of ['x', 'y', 'z']) {
-      desired.eye[axis] = p[axis] + radius * (basis.forward[axis] * Math.cos(angle) + basis.right[axis] * Math.sin(angle)) + basis.up[axis] * THREE.MathUtils.lerp(3.65, 2.8, finishBlend);
-      desired.aim[axis] = THREE.MathUtils.lerp(desired.aim[axis], p[axis] + basis.up[axis] * 1.4, finishBlend);
-    }
-  }
-  if (race.state === "ready") {
-    const t = -p.heading - Math.PI*.31 + Math.sin(now*.00008)*.045;
-    camTarget.set(p.x + Math.cos(t) * 7.6, p.y + 3.7, p.z + Math.sin(t) * 7.6);
-    cameraAimTarget.set(p.x-Math.sin(t)*2.65, p.y + 1.3, p.z+Math.cos(t)*2.65);
-    cameraUp.set(0, 1, 0);
-  } else {
-    camTarget.set(desired.eye.x, desired.eye.y, desired.eye.z);
-    cameraAimTarget.set(desired.aim.x, desired.aim.y, desired.aim.z);
-    const up = new V(desired.up.x, desired.up.y, desired.up.z);
-    cameraUp.lerp(up, 1 - Math.exp(-dt * 7)).normalize();
-  }
-  if (!initializedCamera || debug.snapCamera) {
-    unconstrainedEye.copy(camTarget);
-    sceneryOffset.set(0,0,0);
-    cameraAim.copy(cameraAimTarget);
-    cameraUp.set(desired.up.x, desired.up.y, desired.up.z);
-    if (race.state === "ready") cameraUp.set(0, 1, 0);
-    initializedCamera = true;
-    debug.snapCamera = false;
-  } else {
-    unconstrainedEye.lerp(camTarget, 1 - Math.exp(-dt * 13));
-    cameraAim.lerp(cameraAimTarget, 1 - Math.exp(-dt * 13));
-  }
-  // Smooth the intended rig independently. Feeding corrected eyes back into
-  // smoothing makes the camera repeatedly drift into and jump off the rail.
-  const safe = cameraClearance(unconstrainedEye, race.player.s);
-  camera.position.copy(safe);
-  const cameraNormal = activeSurfaceTrack && !p.gliding ? (p.surfaceNormal||surfaceAt(p.s,p.lateral).normal) : {x:0,y:1,z:0};
-  const cameraFocus = new V(p.x+cameraNormal.x*1.3,p.y+cameraNormal.y*1.3,p.z+cameraNormal.z*1.3);
-  const headFocus = driverCameraAnchor(karts[0].model,cameraFocus);
-  const upperHeadFocus = driverCameraAnchor(karts[0].model,cameraFocus,true);
-  const beforeClearance = camera.position.clone();
-  const resolvedEye = clearChaseView(cameraFocus,headFocus,camera.position,
-    new V(cameraNormal.x,cameraNormal.y,cameraNormal.z),avoidScenery,upperHeadFocus);
-  camera.position.copy(smoothChaseCorrection(beforeClearance,resolvedEye,cameraFocus,
-    upperHeadFocus,avoidScenery,sceneryOffset,dt));
-  camera.position.copy(cameraClearance(camera.position, race.player.s));
-  camera.up.copy(cameraUp);
-  camera.lookAt(clearanceLookTarget(beforeClearance,camera.position,headFocus,cameraAim));
-  camera.fov +=
-    (57 + boostFeedback.strength*5 + boostFeedback.kick*2 + (p.gliding ? 3 : 0) - camera.fov) *
-    (1 - Math.exp(-dt * 6));
-  // Leave the racer visible to the left of the results table.
-  if (finishBlend > 0) camera.setViewOffset(innerWidth, innerHeight, innerWidth * .22 * finishBlend, 0, innerWidth, innerHeight);
-  else camera.clearViewOffset();
-  camera.updateProjectionMatrix();
+  for (const slot of viewSlots) updateCameraFor(slot, dt, now);
   key.position.set(p.x - 30, p.y + 60, p.z + 25);
   for (let i = 0; i < trackLights.length; i++) {
     const stationIndex = Math.floor(p.s / 38) + i - 2,
@@ -1303,22 +1451,27 @@ function draw(dt, now) {
     light.distance = underpass ? 28 : 72;
     light.angle = underpass ? 0.85 : 0.7;
   }
-  // Only hide a rival if the camera actually enters its body.
-  for (let i = 1; i < karts.length; i++) {
-    const k = karts[i];
-    k.root.visible = rivalVisible(k.model, camera);
-    // Canopies are wider than the body and need their own clearance.
-    if (k.glider.visible) {
-      const canopy = k.root.localToWorld(new V(0, 3.3, 0));
-      k.glider.visible = camera.position.distanceTo(canopy) > 5.3;
-    }
-  }
   key.target.position.set(p.x, p.y, p.z);
   key.target.updateMatrixWorld();
   renderer.info.reset();
   renderer.info.autoReset = false;
-  broadcast.update(now, camera);
-  composer.render();
+  broadcast.update(now, cameraRigs[0].camera);
+  renderer.setRenderTarget(null);
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, innerWidth, innerHeight);
+  renderer.setClearColor("#081325", 1);
+  renderer.clear(true, true, true);
+  renderer.setScissorTest(true);
+  renderer.shadowMap.needsUpdate = true;
+  for (const view of viewLayout.views) {
+    const pipeline = renderPipelines[view.slot];
+    const bottom = innerHeight - view.y - view.height;
+    renderer.setViewport(view.x, bottom, view.width, view.height);
+    renderer.setScissor(view.x, bottom, view.width, view.height);
+    pipeline.composer.render(dt);
+  }
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, innerWidth, innerHeight);
   renderCount++;
   if (previousDrawTime && !document.hidden) {
     frameTimes.push(now - previousDrawTime);
@@ -1329,6 +1482,7 @@ function draw(dt, now) {
 }
 function updateHUD() {
   document.body.classList.toggle("racing", race.state !== "ready");
+  updateSplitVisibility();
   const p = race.player,
     position = race.position(p);
   raceNumerals($("coins"), String(p.coins).padStart(2, "0"));
@@ -1389,21 +1543,21 @@ function updateHUD() {
     .querySelectorAll("i")
     .forEach((el, i) => el.classList.toggle("on", i < 4 - race.count));
   drawMap();
-  if (["finishing", "results"].includes(race.state) && !resultsShown && audio.resultsReady) {
-    race.showResults();
+  if (race.state === "results" && !resultsShown && audio.resultsReady) {
     resultsShown = true;
     $("results").hidden = false;
     $("hud").hidden = true;
-    $("result-summary").textContent =
-      `${p.character.name} · ${ordinal(position)} place · ${formatTime(p.finishTime)}`;
     const standings=race.standings.slice();
+    const winner=standings[0];
+    $("result-summary").textContent =
+      `${winner.character.name} · P${winner.id + 1} WINS · ${formatTime(winner.finishTime)}`;
     resultsPresentation={started:performance.now(),duration:1.2,done:false,times:standings.map(r=>r.finishTime)};
     $('again').disabled=true;
     audio.presentResults(race,resultsPresentation.duration);
     $("standings").innerHTML = standings
       .map(
         (r, i) =>
-          `<div class="standing ${r.id === 0 ? "me" : ""}" style="--row:${i}"><b>${i + 1}</b><img src="${portrait(r.character)}" alt=""><span>${r.character.name}</span><span class="time">${r.finishTime === null ? "—" : formatTime(0)}</span></div>`,
+          `<div class="standing ${r.id === 0 ? "me" : ""} ${connectedSlots.has(r.id) || r.id === 0 ? "human" : ""}" style="--row:${i};--driver-color:${r.character.color}"><b>${i + 1}</b><img src="${portrait(r.character)}" alt=""><span>P${r.id + 1} · ${r.character.name}</span><span class="time">${r.finishTime === null ? "—" : formatTime(0)}</span></div>`,
       )
       .join("");
   }
@@ -1413,6 +1567,7 @@ function updateHUD() {
     document.querySelectorAll('#standings .time').forEach((el,i)=>el.textContent=resultsPresentation.times[i] === null ? '—' : formatTime(resultsPresentation.times[i]*progress));
     if(progress===1){resultsPresentation.done=true;$('again').disabled=false;}
   }
+  updateSplitHud(performance.now());
 }
 const mapCtx = $("minimap").getContext("2d");
 const mapPortraits = new Map(
@@ -1471,39 +1626,38 @@ function frame(now) {
   const dt = Math.max(0, Math.min((now - lastFrame) / 1000, 0.1));
   lastFrame = now;
   if (!debug.freeze && !paused) {
-    const remote = wheel.read(now),
-      keyboard =
-        keys.has("KeyZ") ||
-        keys.has("KeyX") ||
-        keys.has("ArrowLeft") ||
-        keys.has("ArrowRight");
-    if (
-      usingPhone &&
-      !remote.live &&
-      phoneHadGas &&
-      race.state === "racing" &&
-      !keyboard
-    ) {
-      pause("Wheel signal lost. Hold the phone flat, then press 2 or Enter.");
-      phoneHadGas = false;
-    }
-    phoneHadGas = remote.live && remote.gas;
-    const input = {
-      gas: keys.has("KeyZ") || remote.gas,
-      brake: keys.has("KeyX") || remote.brake,
-      drift: keys.has("ShiftLeft") || keys.has("ShiftRight") || remote.drift,
-      steer: keyboard
-        ? (keys.has("ArrowRight") ? 1 : 0) - (keys.has("ArrowLeft") ? 1 : 0)
-        : remote.steer,
-      item: itemPulse || (remote.item && !lastRemoteItem),
-    };
-    lastRemoteItem = remote.item;
-    itemPulse = false;
-    if (!(usingPhone && race.state === "countdown" && !wheel.armed))
-      race.update(dt, input);
+    const inputs = wheels.map((playerWheel, slot) => {
+      const remote = playerWheel.read(now);
+      latestRemoteInputs[slot] = remote;
+      const keyboard = slot === 0 && [
+        "KeyZ", "KeyX", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight", "Space",
+      ].some((code) => keys.has(code));
+      const keyboardSteering = slot === 0 && (keys.has("ArrowLeft") || keys.has("ArrowRight"));
+      const human = slot === 0
+        ? keyboard || (!remoteEverConnected[slot] && !connectedSlots.has(slot))
+          || (connectedSlots.has(slot) && remote.live && playerWheel.armed)
+        : connectedSlots.has(slot) && remote.live && playerWheel.armed;
+      const input = {
+        human,
+        live: remote.live || keyboard,
+        gas: (slot === 0 && keys.has("KeyZ")) || remote.gas,
+        brake: (slot === 0 && keys.has("KeyX")) || remote.brake,
+        drift: (slot === 0 && (keys.has("ShiftLeft") || keys.has("ShiftRight"))) || remote.drift,
+        steer: keyboardSteering
+          ? (keys.has("ArrowRight") ? 1 : 0) - (keys.has("ArrowLeft") ? 1 : 0)
+          : remote.steer,
+        item: itemPulses[slot] || (remote.item && !lastRemoteItems[slot])
+          || (slot === 0 && keys.has("Space")),
+      };
+      lastRemoteItems[slot] = remote.item;
+      itemPulses[slot] = false;
+      return input;
+    });
+    race.update(dt, inputs);
     audio.update(race);
-    $("wheel-status").textContent = usingPhone
-      ? remote.status + (wheel.invert ? " · inverted" : "")
+    const p1Remote = latestRemoteInputs[0];
+    $("wheel-status").textContent = connectedSlots.has(0)
+      ? p1Remote.status + (wheel.invert ? " · inverted" : "")
       : "Z gas · X brake · Shift drift · Space item";
   }
   if (now - lastOnlineSend >= 50 && race?.player) {
@@ -1694,9 +1848,7 @@ audio.prepare();
 requestAnimationFrame(frame);
 window.addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight);
-  composer.setSize(innerWidth, innerHeight);
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
+  syncPlayerViews();
 });
 
 function toggleFullscreen() {
