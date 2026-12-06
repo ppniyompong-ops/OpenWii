@@ -160,6 +160,25 @@ function releaseSlot(socketId) {
 
 const slotOf = (socketId) => slots.indexOf(socketId);
 
+// Online race relay: a room has a hard 12-driver cap. Each browser keeps its
+// own camera and local simulation; only driver transforms are relayed.
+const MAX_RACE_PLAYERS = 12;
+const racePlayers = new Map(); // socket.id -> { room, name, state }
+const raceRoomName = (room) => "race:" + room;
+function raceRoster(room) {
+  return [...racePlayers.entries()]
+    .filter(([, player]) => player.room === room)
+    .map(([id, player]) => ({
+      id, name: player.name, state: player.state
+    }));
+}
+function emitRaceRoster(room) {
+  io.to(raceRoomName(room)).emit("race-roster", {
+    room, max: MAX_RACE_PLAYERS, players: raceRoster(room)
+  });
+}
+
+
 function broadcastPresence() {
   io.emit('presence', {
     game: countOf('game'),
@@ -169,6 +188,50 @@ function broadcastPresence() {
 }
 
 io.on('connection', (socket) => {
+  socket.on("race-join", (payload = {}) => {
+    if (roles.get(socket.id) !== "game") return;
+    const room = String(payload.room || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24);
+    if (!room) return socket.emit("race-join-error", { message: "Invalid room code" });
+    const name = String(payload.name || "Player").replace(/[<>\u0000-\u001f]/g, "").trim().slice(0, 20) || "Player";
+    const current = racePlayers.get(socket.id);
+    if (current && current.room === room) {
+      current.name = name;
+      socket.emit("race-roster", { room, max: MAX_RACE_PLAYERS, players: raceRoster(room) });
+      emitRaceRoster(room);
+      return;
+    }
+    if (current) {
+      socket.leave(raceRoomName(current.room));
+      racePlayers.delete(socket.id);
+      emitRaceRoster(current.room);
+    }
+    if (raceRoster(room).length >= MAX_RACE_PLAYERS) {
+      socket.emit("race-room-full", { room, max: MAX_RACE_PLAYERS });
+      return;
+    }
+    racePlayers.set(socket.id, { room, name, state: null });
+    socket.join(raceRoomName(room));
+    socket.emit("race-roster", { room, max: MAX_RACE_PLAYERS, players: raceRoster(room) });
+    emitRaceRoster(room);
+    console.log(`[race] ${name} joined ${room} (${raceRoster(room).length}/${MAX_RACE_PLAYERS})`);
+  });
+
+  socket.on("race-state", (state = {}) => {
+    const player = racePlayers.get(socket.id);
+    if (!player || !state || !["x", "y", "z", "heading"].every(k => Number.isFinite(state[k]))) return;
+    player.state = {
+      x: Math.max(-10000, Math.min(10000, state.x)),
+      y: Math.max(-1000, Math.min(1000, state.y)),
+      z: Math.max(-10000, Math.min(10000, state.z)),
+      heading: state.heading,
+      character: String(state.character || "mario").slice(0, 24),
+      color: /^#[0-9a-f]{6}$/i.test(state.color) ? state.color : "#55c8ff"
+    };
+    socket.to(raceRoomName(player.room)).emit("race-state", {
+      id: socket.id, name: player.name, ...player.state
+    });
+  });
+
   socket.on('register', (role) => {
     if (role !== 'game' && role !== 'controller') return;
     roles.set(socket.id, role);
@@ -232,6 +295,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    const racePlayer = racePlayers.get(socket.id);
+    if (racePlayer) {
+      racePlayers.delete(socket.id);
+      socket.to(raceRoomName(racePlayer.room)).emit("race-left", { id: socket.id });
+      emitRaceRoster(racePlayer.room);
+    }
     const role = roles.get(socket.id);
     roles.delete(socket.id);
     releaseSlot(socket.id);
