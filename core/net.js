@@ -6,7 +6,7 @@
  * start cost nothing now and don't need rewriting when a second phone appears.
  */
 export class GameLink {
-  constructor({ onOrientation, onCommand, onPresence, onRaceRoster, onRaceState, onRaceFull, onRaceError } = {}) {
+  constructor({ onOrientation, onCommand, onPresence, onRaceRoster, onRaceState, onRaceStart, onRaceFull, onRaceError } = {}) {
     // eslint-disable-next-line no-undef
     this.socket = io({ transports: ['websocket', 'polling'] });
     this.controllers = 0;
@@ -16,6 +16,7 @@ export class GameLink {
     this.raceName = 'Player';
     this.onRaceRoster = onRaceRoster;
     this.onRaceState = onRaceState;
+    this.onRaceStart = onRaceStart;
     this.onRaceFull = onRaceFull;
     this.onRaceError = onRaceError;
 
@@ -40,6 +41,7 @@ export class GameLink {
     this.socket.on('command', (cmd) => onCommand && onCommand(cmd, cmd.slot ?? 0));
     this.socket.on('race-roster', (payload) => this.onRaceRoster && this.onRaceRoster(payload));
     this.socket.on('race-state', (state) => this.onRaceState && this.onRaceState(state));
+    this.socket.on('race-start', (payload) => this.onRaceStart && this.onRaceStart(payload));
     this.socket.on('race-room-full', (payload) => this.onRaceFull && this.onRaceFull(payload));
     this.socket.on('race-join-error', (payload) => this.onRaceError && this.onRaceError(payload));
     this.socket.on('race-left', (payload) => this.onRaceState && this.onRaceState({ ...payload, left: true }));
@@ -67,6 +69,10 @@ export class GameLink {
     this.raceName = String(name || 'Player').trim().slice(0, 20) || 'Player';
     if (this.socket.connected && this.raceRoom)
       this.socket.emit('race-join', { room: this.raceRoom, name: this.raceName });
+  }
+
+  startRace() {
+    if (this.raceRoom && this.socket.connected) this.socket.emit('race-start');
   }
 
   sendRaceState(state) {
