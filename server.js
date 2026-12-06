@@ -162,7 +162,7 @@ const slotOf = (socketId) => slots.indexOf(socketId);
 
 // Online race relay: a room has a hard 12-driver cap. Each browser keeps its
 // own camera and local simulation; only driver transforms are relayed.
-const MAX_RACE_PLAYERS = 12;
+const MAX_RACE_PLAYERS = 8;
 const racePlayers = new Map(); // socket.id -> { room, name, state }
 const raceRoomName = (room) => "race:" + room;
 function raceRoster(room) {
