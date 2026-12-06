@@ -54,8 +54,10 @@ pauses the race; reconnect and press **2 / Enter** to resume.
 Drifting builds blue, orange, then purple sparks; release it for a mini-turbo.
 Item boxes award power-ups, coins raise top speed, and ramps deploy the glider
 automatically. The leaderboard appears after the finish cue, with the race
-continuing behind it. Mario Kart currently supports **one phone driver** against
-seven computer-controlled racers, using the first phone's player slot.
+continuing behind it. Mario Kart supports up to **eight phone drivers**. Each
+connected phone gets a distinct character and its own split-screen camera;
+empty slots are driven by the CPU. With eight phones connected, every character
+is human-driven.
 
 
 ## What comes with the repository

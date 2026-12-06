@@ -1,9 +1,8 @@
 /**
  * Client side of the relay protocol.
  *
- * Every sample carries a `slot` — the player index the server assigned to that
- * controller. Only slot 0 is used today, but games that read `slot` from the
- * start cost nothing now and don't need rewriting when a second phone appears.
+ * Every sample carries the player slot assigned to its controller, allowing a
+ * game to route input and feedback independently for up to eight phones.
  */
 export class GameLink {
   constructor({ onOrientation, onCommand, onPresence } = {}) {

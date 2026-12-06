@@ -929,6 +929,7 @@ button {font-weight:normal!important;}
 #result-summary {font-size:1vw;margin-bottom:1.8vh;text-shadow:0 2px 3px #000;}
 .standing {grid-template-columns:3vw 3.6vw 1fr 8vw;gap:1vw;height:6.2vh;margin:.45vh 0;padding:0 1.3vw;font-size:1.4vw;color:#f7f8fc;background:linear-gradient(110deg,#181e2fd9,#303951cf);border:0;border-radius:0;box-shadow:0 .2vh .2vh #0003;animation:standings-enter .35s calc(var(--row)*.07s) both;}
 .standing.me {background:linear-gradient(100deg,#fff280,#ffdb26);color:#252c36;border-radius:0;}
+.standing.human:not(.me) {border-left:.34vw solid var(--driver-color);}
 .standing img {width:3.6vw;height:5.8vh;object-fit:contain;}
 .standing b {font-family:KartCounter,Arial,sans-serif;font-size:2vw;font-weight:normal;font-style:italic;text-align:center;}
 .standing .time {font-size:1.15vw;}
@@ -950,6 +951,30 @@ button {font-weight:normal!important;}
 .racing.capture #topline {display:none;}
 /* Native results use menu numerals; digital glyphs belong to race counters. */
 .standing b {font-family:KartMessage,Arial,sans-serif;font-style:normal;font-size:1.7vw;}
+
+/* Multiplayer camera labels and compact HUD panels keep the original race fonts
+   and use translucent color plates so names stay readable over the course. */
+#split-hud {position:fixed;inset:0;z-index:1;display:grid;pointer-events:none;color:#fff;font-family:KartMessage,Arial,sans-serif;}
+#split-hud[hidden] {display:none!important;}
+.split-player {position:relative;min-width:0;min-height:0;overflow:hidden;border:1px solid #ffffff88;}
+.split-player:after {content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 2px #10182766;pointer-events:none;}
+.split-id {position:absolute;left:7px;top:6px;display:flex;align-items:center;gap:6px;max-width:72%;padding:4px 8px 4px 5px;background:linear-gradient(100deg,#071326d9,#0713268a);border-left:3px solid var(--driver-color);text-shadow:0 2px 4px #000;font-size:clamp(9px,1.05vw,18px);line-height:1.1;}
+.split-id b {padding:2px 5px;background:color-mix(in srgb,var(--driver-color) 68%,transparent);border:1px solid #ffffff8a;font-family:KartCounter,KartMessage,Arial,sans-serif;font-size:.9em;font-weight:normal;}
+.split-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.02em;}
+.split-rank {position:absolute;right:7px;top:5px;padding:1px 6px;background:#09152bb8;color:#ffe56b;font-family:KartCounter,KartMessage,Arial,sans-serif;font-size:clamp(17px,2.1vw,34px);line-height:1;text-shadow:2px 3px #172140;}
+.split-lap {position:absolute;left:8px;bottom:8px;padding:3px 7px;background:#09152bc4;color:#fff;font-size:clamp(9px,.95vw,16px);text-shadow:0 2px 3px #000;}
+.split-speed {position:absolute;right:8px;bottom:7px;min-width:55px;padding:3px 7px;text-align:right;background:#09152bc4;color:#e8f7ff;font-family:KartCounter,KartMessage,Arial,sans-serif;font-size:clamp(13px,1.45vw,24px);text-shadow:0 2px 3px #000;}
+.split-speed small {margin-left:3px;font:700 .48em KartMessage,Arial,sans-serif;color:#b9dcf5;}
+.split-item {position:absolute;right:8px;bottom:43px;padding:2px 7px;background:#13213ad9;border:1px solid #f2df8caa;color:#fff5be;font-size:clamp(8px,.75vw,13px);text-shadow:0 2px 3px #000;}
+.split-note {position:absolute;left:50%;top:49%;max-width:88%;transform:translate(-50%,-50%);padding:4px 9px;background:#09152bd9;border:1px solid #ffe96a99;color:#ffe979;font-size:clamp(10px,1.1vw,18px);text-align:center;text-shadow:0 2px 3px #000;white-space:nowrap;}
+.split-player.hit {animation:split-hit .22s 3;}
+@keyframes split-hit {50%{box-shadow:inset 0 0 0 5px #ff4346d9;}}
+.split-center {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;background:radial-gradient(ellipse at 50% 35%,#36517b,#111b2dcc 70%);color:#fff;}
+.split-center b {font:italic 900 clamp(15px,2vw,32px) KartMessage,Arial,sans-serif;letter-spacing:.04em;text-shadow:0 3px #1b273d;}
+.split-center span {padding:3px 8px;background:#081326b8;border:1px solid #ffffff50;color:#ffdf58;font-size:clamp(9px,.85vw,14px);letter-spacing:.08em;}
+body.multiplayer-race #speed-lines,body.multiplayer-race #hit-flash,body.multiplayer-race #notice {display:none!important;}
+body.multiplayer-race #hud>*:not(#countdown) {display:none!important;}
+body.multiplayer-race #countdown {display:none!important;}
 
 /* Race length shares the driver menu; phone left/right selects after confirmation. */
 #lap-options {display:flex;align-items:center;gap:.7vw;width:31vw;margin:0 0 1.5vh;color:#203e61;}
