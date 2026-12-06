@@ -196,6 +196,39 @@ h1:after {
   letter-spacing: 1px;
   margin: 7px 0 0 45px;
 }
+#online-lobby {
+  max-width: 490px;
+  margin: 0 0 12px;
+  color: #c5d9f2;
+  font-size: 9px;
+  letter-spacing: 1.1px;
+  font-weight: 800;
+}
+#online-lobby label { display: block; margin-bottom: 5px; color: #9bdcff; }
+.online-fields { display: flex; gap: 5px; align-items: stretch; }
+.online-fields input {
+  min-width: 0;
+  width: 30%;
+  padding: 7px 8px;
+  color: #fff;
+  background: #13294a;
+  border: 1px solid #7193b766;
+  border-radius: 4px;
+  font: 800 10px Arial, Helvetica, sans-serif;
+  letter-spacing: .6px;
+}
+#race-room { text-transform: uppercase; }
+.online-fields button {
+  padding: 7px 9px;
+  border: 1px solid #8fbde477;
+  border-radius: 4px;
+  background: #203d65;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: .6px;
+}
+#race-status { display: block; margin-top: 5px; font-size: 9px; color: #a9c7e7; letter-spacing: .2px; font-weight: 600; }
 .controls {
   font-size: 11px;
   color: #b6c9e4;
@@ -580,6 +613,9 @@ h2 {
   z-index: 10;
 }
 @media (max-height: 740px) {
+  #online-lobby { margin-bottom: 7px; }
+  .online-fields input, .online-fields button { padding-top: 5px; padding-bottom: 5px; }
+
   #intro {
     padding-top: 82px;
   }

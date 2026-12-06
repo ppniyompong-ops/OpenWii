@@ -273,6 +273,82 @@ let captureUntil = performance.now() + 3000,
   lastRemoteItem = false,
   itemPulse = false;
 const karts = [];
+const onlinePlayers = new Map();
+let onlineRoomCode = new URLSearchParams(location.search).get("room") || Math.random().toString(36).slice(2, 8).toUpperCase();
+let onlineName = (localStorage.getItem("openwii.kart.playerName") || "Player").slice(0, 20);
+let onlineCount = 1, lastOnlineSend = 0;
+let onlineRoster = [];
+let onlineOccupiedCharacters = new Map();
+
+function makeNameTag(name) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512; canvas.height = 112;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "rgba(7, 17, 38, .82)";
+  ctx.strokeStyle = "rgba(165, 220, 255, .9)";
+  ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.roundRect(8, 8, 496, 96, 22); ctx.fill(); ctx.stroke();
+  ctx.font = "800 43px Arial, Helvetica, sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.lineWidth = 5; ctx.strokeStyle = "#071326";
+  ctx.strokeText(String(name || "Player").slice(0, 20), 256, 57, 450);
+  ctx.fillStyle = "#f4fbff";
+  ctx.fillText(String(name || "Player").slice(0, 20), 256, 57, 450);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: texture, transparent: true, depthTest: true, depthWrite: false
+  }));
+  sprite.scale.set(7.2, 1.58, 1);
+  sprite.position.set(0, 4.15, 0);
+  return sprite;
+}
+function removeOnlinePlayer(id) {
+  const player = onlinePlayers.get(id);
+  if (!player) return;
+  scene.remove(player.root);
+  disposeModel(player.model);
+  player.tag.material.map?.dispose();
+  player.tag.material.dispose();
+  onlinePlayers.delete(id);
+}
+function upsertOnlinePlayer(data) {
+  if (!data || !data.id || data.id === link.socket.id) return;
+  let player = onlinePlayers.get(data.id);
+  const character = CHARACTERS.find(c => c.id === data.character) || CHARACTERS[0];
+  if (!player) {
+    const root = new THREE.Group();
+    const model = proceduralKart(character.id);
+    const tag = makeNameTag(data.name);
+    root.add(model, tag);
+    scene.add(root);
+    player = { root, model, tag, target: new V(data.x || 0, data.y || 0, data.z || 0), heading: Number(data.heading) || 0, name: "" };
+    onlinePlayers.set(data.id, player);
+  }
+  if (data.name && data.name !== player.name) {
+    const oldMap = player.tag.material.map;
+    const replacement = makeNameTag(data.name);
+    player.tag.material.map = replacement.material.map;
+    replacement.material.dispose();
+    oldMap?.dispose();
+    player.name = data.name;
+  }
+  if ([data.x, data.y, data.z, data.heading].every(Number.isFinite)) {
+    player.target.set(data.x, data.y, data.z);
+    player.heading = data.heading;
+  }
+}
+function updateOnlinePlayers(dt) {
+  const blend = 1 - Math.exp(-Math.max(0, dt) * 12);
+  for (const player of onlinePlayers.values()) {
+    player.root.position.lerp(player.target, blend);
+    const targetYaw = -player.heading;
+    const delta = Math.atan2(Math.sin(targetYaw - player.root.rotation.y), Math.cos(targetYaw - player.root.rotation.y));
+    player.root.rotation.y += delta * blend;
+    player.tag.visible = player.root.position.distanceTo(camera.position) < 180;
+  }
+}
+
 // Emissive exhaust sheets have no solid surface for ambient occlusion.
 // GTAO overrides mesh materials, so shader transparency alone cannot exclude them.
 const renderOcclusion = ambientOcclusion.render.bind(ambientOcclusion);
@@ -403,10 +479,50 @@ const link = new GameLink({
       )) itemPulse = true;
     }
   },
+  onRaceRoster: (payload) => {
+    onlineRoster = payload.players || [];
+    onlineCount = onlineRoster.length || 1;
+    onlineOccupiedCharacters = new Map(onlineRoster.filter(p => p.character).map(p => [p.character, p]));
+    const ownPlayer = onlineRoster.find(p => p.id === link.socket.id);
+    if (ownPlayer?.character && ownPlayer.character !== selected) {
+      selected = ownPlayer.character;
+      $("chosen").textContent = (CHARACTERS.find(c => c.id === selected)?.name || selected).toUpperCase();
+      constructRace();
+    }
+    refreshCharacterAvailability();
+    $("race-status").textContent = `ROOM ${payload.room} · ${onlineCount}/${payload.max} DRIVERS`;
+    for (const player of payload.players || []) {
+      if (player.id === link.socket.id) continue;
+      if (player.state) upsertOnlinePlayer({ id: player.id, name: player.name, ...player.state });
+    }
+    for (const id of onlinePlayers.keys())
+      if (!(payload.players || []).some(player => player.id === id)) removeOnlinePlayer(id);
+  },
+  onRaceState: (state) => {
+    if (state.left) { removeOnlinePlayer(state.id); return; }
+    upsertOnlinePlayer(state);
+  },
+  onRaceStart: () => {
+    if (race?.state === "ready" && !starting) begin(true);
+  },
+  onRaceFull: (payload) => {
+    $("race-status").textContent = `ROOM FULL · MAX ${payload.max} DRIVERS`;
+    $("connection").textContent = "ONLINE ROOM FULL";
+  },
+  onRaceError: (payload) => { $("race-status").textContent = payload.message || "Could not join room"; },
+  onRaceCharacterError: (payload) => {
+    if (payload.assigned && payload.assigned !== selected) {
+      selected = payload.assigned;
+      $("chosen").textContent = (CHARACTERS.find(c => c.id === selected)?.name || selected).toUpperCase();
+      constructRace();
+    }
+    $("race-status").textContent = `${payload.character?.toUpperCase() || "CHARACTER"} TAKEN BY ${payload.occupiedBy || "ANOTHER PLAYER"}`;
+    refreshCharacterAvailability();
+  },
   onPresence: (p) => {
-    $("connection").textContent = p.controller
+    $("connection").textContent = (p.controller
       ? "PHONE CONNECTED · P1"
-      : "KEYBOARD READY";
+      : "KEYBOARD READY") + ` · ONLINE ${onlineCount}/8`;
     if (!p.controller) {
       wheel.release();
       if (usingPhone && race?.state === "racing")
@@ -416,6 +532,36 @@ const link = new GameLink({
     sendProfile();
   },
 });
+function connectOnlineRoom() {
+  const room = $("race-room").value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24) || onlineRoomCode;
+  onlineRoomCode = room;
+  onlineName = $("race-name").value.trim().slice(0, 20) || "Player";
+  $("race-room").value = room;
+  $("race-name").value = onlineName;
+  localStorage.setItem("openwii.kart.playerName", onlineName);
+  const url = new URL(location.href);
+  url.searchParams.set("room", room);
+  history.replaceState(null, "", url);
+  link.joinRace(room, onlineName, selected);
+  $("race-status").textContent = `Joining ${room}…`;
+}
+$("race-room").value = onlineRoomCode;
+$("race-name").value = onlineName;
+$("race-join").addEventListener("click", connectOnlineRoom);
+$("race-share").addEventListener("click", async () => {
+  connectOnlineRoom();
+  const invite = new URL(location.href);
+  invite.searchParams.set("room", onlineRoomCode);
+  try {
+    await navigator.clipboard.writeText(invite.href);
+    $("race-status").textContent = "INVITE LINK COPIED · SEND IT TO FRIENDS";
+  } catch {
+    $("race-room").select();
+    $("race-status").textContent = "ROOM CODE SELECTED · COPY IT AND SEND THE SAME GAME LINK";
+  }
+});
+connectOnlineRoom();
+
 function sendProfile() {
   link.feedback({ type: "controller-profile", profile: "wheel", slot: 0 });
 }
@@ -473,10 +619,27 @@ let starting = false;
 function cancelDriver() {
   audio.ui('cancel');
 }
+function refreshCharacterAvailability() {
+  document.querySelectorAll('.character').forEach((el, i) => {
+    const character = CHARACTERS[i];
+    const holder = onlineOccupiedCharacters.get(character.id);
+    const unavailable = !!holder && holder.id !== link.socket.id;
+    el.disabled = unavailable;
+    el.title = unavailable ? `Selected by ${holder.name || "another player"}` : character.name;
+    el.classList.toggle("taken", unavailable);
+  });
+}
 function chooseDriver(index) {
   if (race.state !== 'ready' || starting) return;
   const c=CHARACTERS[(index+CHARACTERS.length)%CHARACTERS.length];
+  const holder = onlineOccupiedCharacters.get(c.id);
+  if (holder && holder.id !== link.socket.id) {
+    $("race-status").textContent = `${c.name.toUpperCase()} ALREADY SELECTED BY ${holder.name || "ANOTHER PLAYER"}`;
+    audio.ui('cancel');
+    return;
+  }
   selected=c.id;
+  link.selectRaceCharacter(selected);
   document.querySelectorAll('.character').forEach((el,i)=>{
     el.classList.toggle('selected',CHARACTERS[i].id===selected);
     el.setAttribute('aria-pressed',String(CHARACTERS[i].id===selected));
@@ -508,7 +671,7 @@ function navigateDriver(direction) {
   const step={left:-1,right:1,up:-4,down:4}[direction];
   chooseDriver(index+step);
 }
-function begin() {
+function begin(fromNetwork = false) {
   if (starting) return;
   starting = true;
   const button = $("start"), label = button.innerHTML;
@@ -523,6 +686,7 @@ function begin() {
   wheel.reset();
   captureUntil = performance.now() + 3000;
   race.start();
+  if (!fromNetwork) link.startRace();
   $("intro").hidden = true;
   $("track-label").hidden = true;
   $("hud").hidden = false;
@@ -562,6 +726,7 @@ for (const c of CHARACTERS) {
   b.onclick = () => chooseDriver(CHARACTERS.indexOf(c));
   $("characters").append(b);
 }
+refreshCharacterAvailability();
 function pause(reason = "Take a breath. The race will wait.") {
   if (["ready", "results"].includes(race.state)) return;
   paused = true;
@@ -962,6 +1127,7 @@ function draw(dt, now) {
     } else k.shadow.rotation.set(-Math.PI / 2, 0, r.heading);
     effects.tire(r,roadFrame(r.s,r.lateral,r.heading,r.surfaceForward,r.surfaceNormal),paused?0:dt);
   }
+  updateOnlinePlayers(dt);
   effects.update(paused?0:dt,innerHeight);
   for (const [i, m] of coinMeshes.entries()) {
     m.visible = race.coins[i].respawn === 0 && m.getWorldPosition(basisX).distanceTo(camera.position) > 1.6;
@@ -1339,6 +1505,11 @@ function frame(now) {
     $("wheel-status").textContent = usingPhone
       ? remote.status + (wheel.invert ? " · inverted" : "")
       : "Z gas · X brake · Shift drift · Space item";
+  }
+  if (now - lastOnlineSend >= 50 && race?.player) {
+    lastOnlineSend = now;
+    const p = race.player, character = CHARACTERS.find(c => c.id === selected) || CHARACTERS[0];
+    link.sendRaceState({ x: p.x, y: p.y, z: p.z, heading: p.heading, character: selected, color: character.color });
   }
   draw(dt || 1 / 60, now);
 }
