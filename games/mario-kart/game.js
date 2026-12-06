@@ -277,6 +277,8 @@ const onlinePlayers = new Map();
 let onlineRoomCode = new URLSearchParams(location.search).get("room") || Math.random().toString(36).slice(2, 8).toUpperCase();
 let onlineName = (localStorage.getItem("openwii.kart.playerName") || "Player").slice(0, 20);
 let onlineCount = 1, lastOnlineSend = 0;
+let onlineRoster = [];
+let onlineOccupiedCharacters = new Map();
 
 function makeNameTag(name) {
   const canvas = document.createElement("canvas");
@@ -478,7 +480,16 @@ const link = new GameLink({
     }
   },
   onRaceRoster: (payload) => {
-    onlineCount = payload.players?.length || 1;
+    onlineRoster = payload.players || [];
+    onlineCount = onlineRoster.length || 1;
+    onlineOccupiedCharacters = new Map(onlineRoster.filter(p => p.character).map(p => [p.character, p]));
+    const ownPlayer = onlineRoster.find(p => p.id === link.socket.id);
+    if (ownPlayer?.character && ownPlayer.character !== selected) {
+      selected = ownPlayer.character;
+      $("chosen").textContent = (CHARACTERS.find(c => c.id === selected)?.name || selected).toUpperCase();
+      constructRace();
+    }
+    refreshCharacterAvailability();
     $("race-status").textContent = `ROOM ${payload.room} · ${onlineCount}/${payload.max} DRIVERS`;
     for (const player of payload.players || []) {
       if (player.id === link.socket.id) continue;
@@ -499,6 +510,15 @@ const link = new GameLink({
     $("connection").textContent = "ONLINE ROOM FULL";
   },
   onRaceError: (payload) => { $("race-status").textContent = payload.message || "Could not join room"; },
+  onRaceCharacterError: (payload) => {
+    if (payload.assigned && payload.assigned !== selected) {
+      selected = payload.assigned;
+      $("chosen").textContent = (CHARACTERS.find(c => c.id === selected)?.name || selected).toUpperCase();
+      constructRace();
+    }
+    $("race-status").textContent = `${payload.character?.toUpperCase() || "CHARACTER"} TAKEN BY ${payload.occupiedBy || "ANOTHER PLAYER"}`;
+    refreshCharacterAvailability();
+  },
   onPresence: (p) => {
     $("connection").textContent = (p.controller
       ? "PHONE CONNECTED · P1"
@@ -522,7 +542,7 @@ function connectOnlineRoom() {
   const url = new URL(location.href);
   url.searchParams.set("room", room);
   history.replaceState(null, "", url);
-  link.joinRace(room, onlineName);
+  link.joinRace(room, onlineName, selected);
   $("race-status").textContent = `Joining ${room}…`;
 }
 $("race-room").value = onlineRoomCode;
@@ -599,10 +619,27 @@ let starting = false;
 function cancelDriver() {
   audio.ui('cancel');
 }
+function refreshCharacterAvailability() {
+  document.querySelectorAll('.character').forEach((el, i) => {
+    const character = CHARACTERS[i];
+    const holder = onlineOccupiedCharacters.get(character.id);
+    const unavailable = !!holder && holder.id !== link.socket.id;
+    el.disabled = unavailable;
+    el.title = unavailable ? `Selected by ${holder.name || "another player"}` : character.name;
+    el.classList.toggle("taken", unavailable);
+  });
+}
 function chooseDriver(index) {
   if (race.state !== 'ready' || starting) return;
   const c=CHARACTERS[(index+CHARACTERS.length)%CHARACTERS.length];
+  const holder = onlineOccupiedCharacters.get(c.id);
+  if (holder && holder.id !== link.socket.id) {
+    $("race-status").textContent = `${c.name.toUpperCase()} ALREADY SELECTED BY ${holder.name || "ANOTHER PLAYER"}`;
+    audio.ui('cancel');
+    return;
+  }
   selected=c.id;
+  link.selectRaceCharacter(selected);
   document.querySelectorAll('.character').forEach((el,i)=>{
     el.classList.toggle('selected',CHARACTERS[i].id===selected);
     el.setAttribute('aria-pressed',String(CHARACTERS[i].id===selected));
@@ -689,6 +726,7 @@ for (const c of CHARACTERS) {
   b.onclick = () => chooseDriver(CHARACTERS.indexOf(c));
   $("characters").append(b);
 }
+refreshCharacterAvailability();
 function pause(reason = "Take a breath. The race will wait.") {
   if (["ready", "results"].includes(race.state)) return;
   paused = true;
