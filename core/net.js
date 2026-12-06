@@ -6,14 +6,23 @@
  * start cost nothing now and don't need rewriting when a second phone appears.
  */
 export class GameLink {
-  constructor({ onOrientation, onCommand, onPresence } = {}) {
+  constructor({ onOrientation, onCommand, onPresence, onRaceRoster, onRaceState, onRaceFull, onRaceError } = {}) {
     // eslint-disable-next-line no-undef
     this.socket = io({ transports: ['websocket', 'polling'] });
     this.controllers = 0;
     this.slots = [];
     this.rate = 0;
+    this.raceRoom = null;
+    this.raceName = 'Player';
+    this.onRaceRoster = onRaceRoster;
+    this.onRaceState = onRaceState;
+    this.onRaceFull = onRaceFull;
+    this.onRaceError = onRaceError;
 
-    this.socket.on('connect', () => this.socket.emit('register', 'game'));
+    this.socket.on('connect', () => {
+      this.socket.emit('register', 'game');
+      if (this.raceRoom) this.socket.emit('race-join', { room: this.raceRoom, name: this.raceName });
+    });
 
     let samples = 0;
     let mark = performance.now();
@@ -29,6 +38,12 @@ export class GameLink {
     });
 
     this.socket.on('command', (cmd) => onCommand && onCommand(cmd, cmd.slot ?? 0));
+    this.socket.on('race-roster', (payload) => this.onRaceRoster && this.onRaceRoster(payload));
+    this.socket.on('race-state', (state) => this.onRaceState && this.onRaceState(state));
+    this.socket.on('race-room-full', (payload) => this.onRaceFull && this.onRaceFull(payload));
+    this.socket.on('race-join-error', (payload) => this.onRaceError && this.onRaceError(payload));
+    this.socket.on('race-left', (payload) => this.onRaceState && this.onRaceState({ ...payload, left: true }));
+
     this.socket.on('presence', (p) => {
       this.controllers = p.controller;
       this.slots = p.slots || [];
@@ -45,6 +60,17 @@ export class GameLink {
       this.pingCallbacks.delete(id);
       if (this.onLatency) this.onLatency(performance.now() - started);
     });
+  }
+
+  joinRace(room, name) {
+    this.raceRoom = String(room || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+    this.raceName = String(name || 'Player').trim().slice(0, 20) || 'Player';
+    if (this.socket.connected && this.raceRoom)
+      this.socket.emit('race-join', { room: this.raceRoom, name: this.raceName });
+  }
+
+  sendRaceState(state) {
+    if (this.raceRoom && this.socket.connected) this.socket.emit('race-state', state);
   }
 
   feedback(msg) {
