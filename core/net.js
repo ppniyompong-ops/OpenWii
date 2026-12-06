@@ -5,7 +5,7 @@
  * game to route input and feedback independently for up to eight phones.
  */
 export class GameLink {
-  constructor({ onOrientation, onCommand, onPresence, onRaceRoster, onRaceState, onRaceStart, onRaceFull, onRaceError, onRaceCharacterError } = {}) {
+  constructor({ onOrientation, onCommand, onPresence, onRaceRoster, onRaceState, onRaceStart, onRaceFull, onRaceError, onRaceCharacterError, onPairReady, onPairController, onPairError, pairedOnly = false } = {}) {
     // eslint-disable-next-line no-undef
     this.socket = io({ transports: ['websocket', 'polling'] });
     this.controllers = 0;
@@ -19,10 +19,20 @@ export class GameLink {
     this.onRaceFull = onRaceFull;
     this.onRaceError = onRaceError;
     this.onRaceCharacterError = onRaceCharacterError;
+    this.onPairReady = onPairReady;
+    this.onPairController = onPairController;
+    this.onPairError = onPairError;
+    this.pairedOnly = pairedOnly;
+    this.pairToken = null;
 
     this.socket.on('connect', () => {
       this.socket.emit('register', 'game');
+      if (this.pairToken) this.socket.emit('pair-create', { token: this.pairToken });
       if (this.raceRoom) this.socket.emit('race-join', { room: this.raceRoom, name: this.raceName, character: this.raceCharacter || 'mario' });
+    });
+    this.socket.on('disconnect', () => {
+      if (this.pairedOnly && this.onPairController)
+        this.onPairController({ connected: false });
     });
 
     let samples = 0;
@@ -35,10 +45,17 @@ export class GameLink {
         samples = 0;
         mark = now;
       }
-      if (onOrientation) onOrientation(data, data.slot ?? 0);
+      if (!this.pairedOnly && onOrientation) onOrientation(data, data.slot ?? 0);
     });
 
-    this.socket.on('command', (cmd) => onCommand && onCommand(cmd, cmd.slot ?? 0));
+    this.socket.on('command', (cmd) => {
+      if (!this.pairedOnly && onCommand) onCommand(cmd, cmd.slot ?? 0);
+    });
+    this.socket.on('paired-orientation', (data) => onOrientation && onOrientation(data, 0));
+    this.socket.on('paired-command', (cmd) => onCommand && onCommand(cmd, 0));
+    this.socket.on('pair-ready', (payload) => this.onPairReady && this.onPairReady(payload));
+    this.socket.on('pair-controller', (payload) => this.onPairController && this.onPairController(payload));
+    this.socket.on('pair-error', (payload) => this.onPairError && this.onPairError(payload));
     this.socket.on('race-roster', (payload) => this.onRaceRoster && this.onRaceRoster(payload));
     this.socket.on('race-state', (state) => this.onRaceState && this.onRaceState(state));
     this.socket.on('race-start', (payload) => this.onRaceStart && this.onRaceStart(payload));
@@ -88,7 +105,17 @@ export class GameLink {
   }
 
   feedback(msg) {
-    this.socket.emit('feedback', msg);
+    this.socket.emit(this.pairedOnly ? 'paired-feedback' : 'feedback', msg);
+  }
+
+  createPairing() {
+    if (!this.pairToken) {
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      this.pairToken = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    }
+    if (this.socket.connected) this.socket.emit('pair-create', { token: this.pairToken });
+    return this.pairToken;
   }
 
   /** Fire a round-trip probe; resolves via onLatency. */

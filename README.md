@@ -3,8 +3,8 @@
 Your phone is the controller. Your computer runs the games.
 
 Scan a QR code to turn your phone into a motion controller—no app or extra
-hardware required. Up to four phones can join the same computer; player counts
-vary by game.
+hardware required. Games support different player counts; Mario Kart supports
+up to eight separate player screens, each with its own paired phone remote.
 
 ## Quick start
 
@@ -24,6 +24,10 @@ npm start
    certificate, tap **Enable motion sensors**, and allow access.
 3. Choose a game and follow its controls. Stop the server with **Ctrl+C**.
 
+For Mario Kart rooms, open the same invite link on every player's display, then
+scan the private QR on each screen with a second phone. Other games continue to
+use the launcher's shared remote QR.
+
 **Phone motion requires HTTPS.** Use the QR code or the terminal's **Phone remote**
 address, not `localhost` on your phone. OpenWii is designed for shared local-network
 play.
@@ -32,7 +36,7 @@ play.
 
 | Game | How to play | Players |
 | --- | --- | --- |
-| 🏎️ **[Mario Kart](games/mario-kart/README.md)** | Hold your phone sideways to steer, drift, boost and use items. Up to eight phones can race in separate camera views. | Up to 8 |
+| 🏎️ **[Mario Kart](games/mario-kart/README.md)** | Give each player a game screen and a second phone as its remote. Scan the private QR on that screen; up to eight players get separate views and unique characters. | Up to 8 |
 | 🍉 **[Fruit Ninja](games/fruit-ninja/)** | Swing to slice fruit, dodge bombs and build combos. | Up to 4 |
 | 👾 **[Alien Attack](games/alien-attack/)** | Tilt to fly and press A to fire. | 1 |
 | 🎯 **[Shooting Range](games/shooting-range/)** | Point and press A to hit targets against the clock. | 1 |

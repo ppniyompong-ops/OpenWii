@@ -1018,3 +1018,100 @@ body.multiplayer-race #countdown {display:none!important;}
 #lap-options button {font:inherit;font-size:1.15vw;padding:.5vw 1.1vw;border:2px solid #d7ecff;border-radius:4px;color:#203e61;background:#d7ecffb8;cursor:pointer;}
 #lap-options button[aria-pressed="true"] {background:linear-gradient(#fff67e,#ffd331);border-color:#fff6a0;box-shadow:0 2px 0 #bd931a;}
 .driver-confirmed #lap-options button[aria-pressed="true"],#lap-options button:focus-visible {outline:3px solid #fff;outline-offset:2px;}
+
+/* More room between the original menu controls, with a screen-specific remote QR. */
+#intro {
+  width: min(76vw, 1320px);
+  max-height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: block;
+  padding: clamp(34px, 6vh, 78px) clamp(24px, 5vw, 88px) clamp(28px, 4vh, 48px);
+  scrollbar-color: #637f91 #c5d6e0;
+}
+#intro .eyebrow { font-size: clamp(13px, 1vw, 17px); }
+#intro h1 { width: clamp(300px, 35vw, 600px); margin: clamp(8px, 1.5vh, 18px) 0; }
+#intro .stadium-name { font-size: clamp(14px, 1.1vw, 18px); }
+#setup-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, .46fr);
+  align-items: stretch;
+  gap: clamp(18px, 2.8vw, 42px);
+  margin-top: clamp(18px, 2.7vh, 32px);
+}
+#setup-main { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; }
+#intro .intro-copy {
+  margin: 0 0 clamp(12px, 1.8vh, 22px);
+  font-size: clamp(16px, 1.25vw, 21px);
+  line-height: 1.35;
+  letter-spacing: 0;
+  text-transform: none;
+}
+#characters {
+  grid-template-columns: repeat(4, clamp(56px, 5.2vw, 82px));
+  gap: clamp(8px, .85vw, 14px);
+}
+.character { width: clamp(56px, 5.2vw, 82px); height: clamp(56px, 5.2vw, 82px); }
+.character.taken { opacity: .42; filter: grayscale(.86); cursor: not-allowed; transform: none; box-shadow: none; }
+#setup-main #chosen { font-size: clamp(16px, 1.3vw, 21px) !important; margin: 12px 0 16px !important; }
+#online-lobby { width: 100%; max-width: 620px; margin: 0 0 14px; font-size: clamp(12px, .95vw, 15px); letter-spacing: .05em; }
+#online-lobby label { margin-bottom: 8px; font-size: inherit; }
+.online-fields { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(100px, 1.1fr) auto auto; gap: 8px; }
+.online-fields input { width: 100%; min-height: 44px; padding: 8px 11px; border-radius: 5px; font-size: clamp(12px, .9vw, 15px); }
+.online-fields button { min-width: 66px; min-height: 44px; padding: 8px 12px; font-size: clamp(12px, .85vw, 14px); }
+#race-status { min-height: 2.4em; margin-top: 8px; font-size: clamp(12px, .85vw, 14px); line-height: 1.35; letter-spacing: 0; }
+#lap-options { width: 100%; max-width: 620px; gap: 10px; margin: 0 0 16px; }
+#lap-options>span { font-size: clamp(12px, .95vw, 15px); }
+#lap-options button { min-height: 42px; padding: 8px 14px; font-size: clamp(13px, 1vw, 16px); }
+#start { width: min(100%, 620px); min-height: 58px; padding: 14px 26px; font-size: clamp(20px, 1.8vw, 30px); }
+#start span { font-size: clamp(13px, 1vw, 16px); }
+#menu-hint { max-width: 620px; font-size: clamp(13px, .95vw, 16px); line-height: 1.45; margin: 15px 0 0; }
+#intro .controls { max-width: 620px; margin: 12px 0 0; font-size: clamp(12px, .82vw, 14px); line-height: 1.65; }
+#pairing-card {
+  min-width: 0;
+  padding: clamp(16px, 1.8vw, 28px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(9px, 1.25vh, 15px);
+  text-align: center;
+  color: #203e61;
+  background: linear-gradient(155deg, #e6f4ffed, #9ec8e8e8);
+  border: 2px solid #fff8b4;
+  box-shadow: 0 5px 0 #6187a0, 0 12px 24px #17406744, inset 0 1px #fff;
+}
+.pairing-kicker { color: #37617f; font-size: clamp(11px, .8vw, 14px); font-weight: 900; letter-spacing: .16em; }
+#pairing-card h2 { margin: 0; color: #203e61; font: 900 clamp(17px, 1.35vw, 23px) KartMessage, Arial, sans-serif; letter-spacing: .04em; }
+#pairing-card p { max-width: 25ch; margin: 0; font-size: clamp(13px, .95vw, 16px); line-height: 1.45; }
+#pair-qr { display: block; width: clamp(142px, 14vw, 224px); aspect-ratio: 1; padding: 7px; background: #fff; border: 1px solid #d6e2e9; box-shadow: 0 3px 12px #173b5555; object-fit: contain; }
+#pair-status { min-height: 2.8em; display: grid; place-items: center; color: #193c5a; font-size: clamp(13px, .95vw, 16px); font-weight: 900; line-height: 1.35; }
+#pair-status[data-connected="true"] { color: #19623b; }
+#pairing-card small { color: #36556c; font-size: clamp(11px, .78vw, 13px); line-height: 1.4; }
+@media (max-height: 720px) {
+  #intro { padding-top: 24px; padding-bottom: 24px; }
+  #intro h1 { width: clamp(260px, 30vw, 430px); margin: 8px 0; }
+  #setup-layout { margin-top: 12px; gap: 20px; }
+  #pairing-card { gap: 7px; padding: 12px; }
+  #pair-qr { width: clamp(116px, 12vh, 150px); }
+  #setup-main #chosen { margin: 8px 0 10px !important; }
+  #online-lobby { margin-bottom: 8px; }
+  #menu-hint, #intro .controls { margin-top: 8px; }
+}
+@media (max-width: 900px), (max-height: 540px) {
+  #intro { width: 100vw; padding: 24px clamp(18px, 5vw, 42px); }
+  #intro h1 { width: clamp(250px, 58vw, 440px); }
+  #setup-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  #pairing-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; text-align: left; justify-items: start; }
+  #pairing-card h2, #pairing-card p, #pairing-card .pairing-kicker, #pair-status, #pairing-card small { grid-column: 1; }
+  #pair-qr { grid-column: 2; grid-row: 1 / span 5; width: clamp(100px, 18vw, 148px); }
+  #start { width: 100%; }
+}
+@media (max-width: 480px) {
+  #online-lobby .online-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #race-room, #race-name { min-height: 42px; }
+  #characters { grid-template-columns: repeat(4, minmax(48px, 16vw)); }
+  .character { width: 100%; height: auto; aspect-ratio: 1; }
+  #lap-options { flex-wrap: wrap; }
+  #lap-options>span { width: 100%; }
+}
