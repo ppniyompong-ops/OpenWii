@@ -32,7 +32,7 @@ play.
 
 | Game | How to play | Players |
 | --- | --- | --- |
-| 🏎️ **[Mario Kart](games/mario-kart/README.md)** | Hold your phone sideways to steer, drift, boost and use items. The linked guide covers controls and included assets. | 1 human + 7 CPU racers |
+| 🏎️ **[Mario Kart](games/mario-kart/README.md)** | Hold your phone sideways to steer, drift, boost and use items. Up to eight phones can race in separate camera views. | Up to 8 |
 | 🍉 **[Fruit Ninja](games/fruit-ninja/)** | Swing to slice fruit, dodge bombs and build combos. | Up to 4 |
 | 👾 **[Alien Attack](games/alien-attack/)** | Tilt to fly and press A to fire. | 1 |
 | 🎯 **[Shooting Range](games/shooting-range/)** | Point and press A to hit targets against the clock. | 1 |
@@ -43,7 +43,7 @@ play.
 ```mermaid
 flowchart TD
     phone["📱 Phone<br/>a web page acting as the Wii remote<br/><code>public/controller.*</code>"]
-    relay["🔀 Node relay<br/>forwards packets, tags players P1 to P4<br/><code>server.js</code>"]
+    relay["🔀 Node relay<br/>forwards packets, tags players P1 to P8<br/><code>server.js</code>"]
     browser["🖥 Browser tab<br/>Wii menu + games + motion engine<br/><code>public/menu.js · games/ · core/</code>"]
     phone -- "motion 60/s + buttons" --> relay
     relay -- "same stream, slot-tagged" --> browser

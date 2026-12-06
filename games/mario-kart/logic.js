@@ -92,7 +92,7 @@ export function rollItem(position, rng = Math.random) {
   return "mushroom";
 }
 function makeRacer(character, i) {
-  const grid = i === 0 ? 7 : i - 1,
+  const grid = i,
     progress = -8 - Math.floor(grid / 2) * 6 - (grid % 2) * 0.5,
     p = surfaceAt(progress, grid % 2 ? 3 : -3);
   return {
@@ -116,6 +116,7 @@ function makeRacer(character, i) {
     nextCheckpoint: L / 8,
     checkpoints: 0,
     finishTime: null,
+    finishedAt: null,
     drift: 0,
     charge: 0,
     tier: 0,
@@ -159,7 +160,7 @@ export class Race {
     this.boxes = ITEM_ROWS.map((p, id) => ({ ...p, id, respawn: 0 }));
     this.coins = COIN_SPOTS.map((p, id) => ({ ...p, id, respawn: 0 }));
     this.count = 3;
-    this.pendingItem = false;
+    this.pendingItems = new Set();
   }
   emit(type, racer = this.player, extra = {}) {
     this.onEvent({ type, racer: racer.id, time: this.time, ...extra });
@@ -193,20 +194,32 @@ export class Race {
       return;
     // A long background stall pauses instead of running a race without the driver.
     this.accumulator += Math.min(dt, 0.25);
-    if (input.item) this.pendingItem = true;
+    const inputs = Array.isArray(input)
+      ? input
+      : [{ ...input, human: true }];
+    inputs.forEach((playerInput, slot) => {
+      if (playerInput?.item) this.pendingItems.add(slot);
+    });
     while (this.accumulator + 1e-10 >= FIXED_DT) {
-      this.step(FIXED_DT, { ...input, item: this.pendingItem });
-      this.pendingItem = false;
+      this.step(FIXED_DT, inputs);
+      this.pendingItems.clear();
       this.accumulator -= FIXED_DT;
     }
   }
-  step(dt, input) {
+  step(dt, inputs) {
     this.time += dt;
+    const inputFor = (slot) => inputs[slot] || {};
+    const humanFor = (slot) => slot === 0
+      ? inputs[0]?.human !== false
+      : inputs[slot]?.human === true;
     if (this.state === "countdown") {
-      if (input.gas && !this.player.lastInput.gas)
-        this.player.gasDownAt = this.time;
-      if (!input.gas) this.player.gasDownAt = null;
-      this.player.lastInput = { ...input };
+      for (const racer of this.racers) {
+        const input = inputFor(racer.id);
+        const gas = humanFor(racer.id) && !!input.gas;
+        if (gas && !racer.lastInput.gas) racer.gasDownAt = this.time;
+        if (!gas) racer.gasDownAt = null;
+        racer.lastInput = { ...input, gas };
+      }
       const n = Math.max(0, 3 - Math.floor(this.time));
       if (n !== this.count) {
         this.count = n;
@@ -216,15 +229,17 @@ export class Race {
       this.state = "racing";
       this.count = 0;
       this.emit("go");
-      const held =
-        this.player.gasDownAt === null ? 0 : 3 - this.player.gasDownAt;
-      if (held >= 0.7 && held <= 1.5) {
-        this.player.boost = 1.8;
-        this.player.speed = 24;
-        this.emit("rocket");
-      } else if (held > 1.8) {
-        this.player.spin = 1.05;
-        this.emit("burnout");
+      for (const racer of this.racers) {
+        if (!humanFor(racer.id)) continue;
+        const held = racer.gasDownAt === null ? 0 : 3 - racer.gasDownAt;
+        if (held >= 0.7 && held <= 1.5) {
+          racer.boost = 1.8;
+          racer.speed = 24;
+          this.emit("rocket", racer);
+        } else if (held > 1.8) {
+          racer.spin = 1.05;
+          this.emit("burnout", racer);
+        }
       }
     }
     this.raceTime += dt;
@@ -232,8 +247,12 @@ export class Race {
       p.respawn = Math.max(0, p.respawn - dt);
     const oldProgress = new Map(this.racers.map((r) => [r.id, r.progress]));
     for (const r of this.racers) {
-      const auto = r.id !== 0 || r.finishTime !== null;
-      this.move(r, auto ? this.cpuInput(r) : input, dt, auto);
+      const auto = !humanFor(r.id) || r.finishTime !== null;
+      const input = auto ? this.cpuInput(r) : {
+        ...inputFor(r.id),
+        item: this.pendingItems.has(r.id),
+      };
+      this.move(r, input, dt, auto);
     }
     this.collisions(dt, oldProgress);
     this.updateObjects(dt, oldProgress);
@@ -242,14 +261,14 @@ export class Race {
       .filter((r) => r.finishTime !== null)
       .sort((a, b) => a.finishTime - b.finishTime)
       .map((r) => r.id);
-    if (this.player.finishTime !== null && this.state === "racing") {
+    if (this.finishOrder.length > 0 && this.state === "racing") {
       this.state = "finishing";
       this.finishedAt = this.time;
-      this.emit("finish");
+      this.emit("finish", this.racers[this.finishOrder[0]]);
     }
     if (
       this.state === "finishing" &&
-      this.finishOrder.length === 8
+      this.finishOrder.length === this.racers.length
     ) {
       this.showResults();
     }
@@ -442,6 +461,7 @@ export class Race {
             1,
           );
           r.finishTime = this.raceTime - dt + f * dt;
+          r.finishedAt = this.time - dt + f * dt;
         } else if (r.checkpoints < this.laps * 8) {
           r.lap = r.checkpoints / 8 + 1;
           this.emit(r.lap === this.laps ? "finalLap" : "lap", r);

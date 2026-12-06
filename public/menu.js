@@ -515,9 +515,8 @@ const HAND_SIZE = 1.6;                 // square sprite, world units at scale 1
 // Where the fingertip sits inside the image (fractions from the top-left).
 const HAND_TIP = { x: 0.32, y: 0.09 };
 
-// One hand per connected phone (max 4 — the server's MAX_PLAYERS). All hands
-// share the P1 artwork; players 2–4 get a coloured number badge drawn over
-// the baked-in "1" so each cursor is unmistakably somebody's.
+// One hand per connected phone. All hands share the P1 artwork; coloured
+// number badges cycle through the palette so each cursor is identifiable.
 const PLAYER_COLOURS = ['#3c8cf0', '#ff5f6d', '#7ed957', '#ffd166'];
 
 function badgeTexture(slot) {

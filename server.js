@@ -139,11 +139,10 @@ function countOf(role) {
 }
 
 /**
- * Player slots. Only slot 0 is used today, but tagging every packet with its
- * slot from the start means adding a second phone later is a feature, not a
- * protocol migration.
+ * Each phone keeps a stable player slot so games can route input and feedback
+ * to the right driver.
  */
-const MAX_PLAYERS = 4;
+const MAX_PLAYERS = 8;
 const slots = new Array(MAX_PLAYERS).fill(null);   // index → socket.id
 
 function assignSlot(socketId) {
