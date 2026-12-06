@@ -502,7 +502,7 @@ const link = new GameLink({
   onPresence: (p) => {
     $("connection").textContent = (p.controller
       ? "PHONE CONNECTED · P1"
-      : "KEYBOARD READY") + ` · ONLINE ${onlineCount}/12`;
+      : "KEYBOARD READY") + ` · ONLINE ${onlineCount}/8`;
     if (!p.controller) {
       wheel.release();
       if (usingPhone && race?.state === "racing")
