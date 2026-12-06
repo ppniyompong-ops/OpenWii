@@ -216,6 +216,11 @@ io.on('connection', (socket) => {
     console.log(`[race] ${name} joined ${room} (${raceRoster(room).length}/${MAX_RACE_PLAYERS})`);
   });
 
+  socket.on("race-start", () => {
+    const player = racePlayers.get(socket.id);
+    if (player) socket.to(raceRoomName(player.room)).emit("race-start", { from: player.name });
+  });
+
   socket.on("race-state", (state = {}) => {
     const player = racePlayers.get(socket.id);
     if (!player || !state || !["x", "y", "z", "heading"].every(k => Number.isFinite(state[k]))) return;
