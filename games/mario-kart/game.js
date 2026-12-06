@@ -325,7 +325,9 @@ function upsertOnlinePlayer(data) {
   }
   if (data.name && data.name !== player.name) {
     const oldMap = player.tag.material.map;
-    player.tag.material.map = makeNameTag(data.name).material.map;
+    const replacement = makeNameTag(data.name);
+    player.tag.material.map = replacement.material.map;
+    replacement.material.dispose();
     oldMap?.dispose();
     player.name = data.name;
   }
