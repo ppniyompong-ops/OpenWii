@@ -9,7 +9,7 @@ import { makeHoverGlow, updateHoverGlow } from "./hover-effects.js";
 import { updateDriverLook } from "./driver-look.js";
 import { makeItemModel } from "./item-models.js";
 import { updateHeldItem, heldItemOrigin } from "./held-item.js";
-import { playerViewLayout, createPlayerNameplate } from "./player-view.js";
+import { playerViewLayout } from "./player-view.js";
 import { driverCameraAnchor } from "./driver-camera-anchor.js";
 import { clearChaseView, clearanceLookTarget, smoothChaseCorrection } from "./chase-clearance.js";
 import { stadiumBroadcast } from "./stadium-broadcast.js";
@@ -298,37 +298,14 @@ let onlineName = (localStorage.getItem("openwii.kart.playerName") || "Player").s
 let onlineCount = 1, lastOnlineSend = 0;
 let onlineRoster = [];
 let onlineOccupiedCharacters = new Map();
+let onlineRoomJoined = false;
+let pairedControllerConnected = false;
 
-function makeNameTag(name) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512; canvas.height = 112;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "rgba(7, 17, 38, .82)";
-  ctx.strokeStyle = "rgba(165, 220, 255, .9)";
-  ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.roundRect(8, 8, 496, 96, 22); ctx.fill(); ctx.stroke();
-  ctx.font = "800 43px Arial, Helvetica, sans-serif";
-  ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.lineWidth = 5; ctx.strokeStyle = "#071326";
-  ctx.strokeText(String(name || "Player").slice(0, 20), 256, 57, 450);
-  ctx.fillStyle = "#f4fbff";
-  ctx.fillText(String(name || "Player").slice(0, 20), 256, 57, 450);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: texture, transparent: true, depthTest: true, depthWrite: false
-  }));
-  sprite.scale.set(7.2, 1.58, 1);
-  sprite.position.set(0, 4.15, 0);
-  return sprite;
-}
 function removeOnlinePlayer(id) {
   const player = onlinePlayers.get(id);
   if (!player) return;
   scene.remove(player.root);
   disposeModel(player.model);
-  player.tag.material.map?.dispose();
-  player.tag.material.dispose();
   onlinePlayers.delete(id);
 }
 function upsertOnlinePlayer(data) {
@@ -338,19 +315,17 @@ function upsertOnlinePlayer(data) {
   if (!player) {
     const root = new THREE.Group();
     const model = proceduralKart(character.id);
-    const tag = makeNameTag(data.name);
-    root.add(model, tag);
+    root.add(model);
     scene.add(root);
-    player = { root, model, tag, target: new V(data.x || 0, data.y || 0, data.z || 0), heading: Number(data.heading) || 0, name: "" };
+    player = { root, model, character: character.id, target: new V(data.x || 0, data.y || 0, data.z || 0), heading: Number(data.heading) || 0 };
     onlinePlayers.set(data.id, player);
   }
-  if (data.name && data.name !== player.name) {
-    const oldMap = player.tag.material.map;
-    const replacement = makeNameTag(data.name);
-    player.tag.material.map = replacement.material.map;
-    replacement.material.dispose();
-    oldMap?.dispose();
-    player.name = data.name;
+  if (character.id !== player.character) {
+    player.root.remove(player.model);
+    disposeModel(player.model);
+    player.model = proceduralKart(character.id);
+    player.root.add(player.model);
+    player.character = character.id;
   }
   if ([data.x, data.y, data.z, data.heading].every(Number.isFinite)) {
     player.target.set(data.x, data.y, data.z);
@@ -364,7 +339,16 @@ function updateOnlinePlayers(dt) {
     const targetYaw = -player.heading;
     const delta = Math.atan2(Math.sin(targetYaw - player.root.rotation.y), Math.cos(targetYaw - player.root.rotation.y));
     player.root.rotation.y += delta * blend;
-    player.tag.visible = player.root.position.distanceTo(camera.position) < 180;
+  }
+}
+function syncOnlineRacerVisibility() {
+  for (let slot = 1; slot < karts.length; slot += 1) {
+    const kart = karts[slot];
+    if (!kart) continue;
+    const holder = onlineOccupiedCharacters.get(kart.id);
+    const visible = !holder || holder.id === link.socket.id;
+    kart.root.visible = visible;
+    kart.shadow.visible = visible;
   }
 }
 
@@ -394,10 +378,8 @@ function updateSplitVisibility() {
   $("split-hud").hidden = !active;
 }
 function syncPlayerViews() {
-  viewSlots = connectedSlots.size
-    ? [...connectedSlots].filter((slot) => slot >= 0 && slot < 8).sort((a, b) => a - b)
-    : [0];
-  if (!viewSlots.length) viewSlots = [0];
+  // Mario Kart rooms use one full-screen camera per racing screen.
+  viewSlots = [0];
   viewLayout = playerViewLayout(viewSlots, innerWidth, innerHeight);
   const overlay = $("split-hud");
   overlay.style.gridTemplateColumns = `repeat(${viewLayout.columns}, minmax(0, 1fr))`;
@@ -476,6 +458,7 @@ function constructRace() {
     seed: new URLSearchParams(location.search).has("evidence")
       ? 42
       : Math.floor(performance.now()) % 100000,
+    onlineGrid: onlineRoomJoined,
     onEvent: onEvent,
   });
   resultsShown = false;resultsPresentation=null;
@@ -483,8 +466,6 @@ function constructRace() {
   for (const k of karts) {
     k.disposed = true;
     scene.remove(k.root, k.shadow);
-    k.nameplate?.material?.map?.dispose();
-    k.nameplate?.material?.dispose();
     disposeModel(k.root);
     k.shadow.geometry.dispose();
     k.shadow.material.dispose();
@@ -508,9 +489,8 @@ function constructRace() {
     const root = new THREE.Group(),
       model = proceduralKart(r.character.id),
       glider = makeGlider(r.character.color,r.character.id),
-      hover = makeHoverGlow(),starAura=makeStarAura(),boostEffect=makeBoostEffect(),
-      nameplate = createPlayerNameplate(THREE, r.character, r.id);
-    root.add(model, glider, hover,starAura,boostEffect,nameplate);
+      hover = makeHoverGlow(),starAura=makeStarAura(),boostEffect=makeBoostEffect();
+    root.add(model, glider, hover,starAura,boostEffect);
     scene.add(root);
     const shadow = new THREE.Mesh(
       new THREE.PlaneGeometry(3.8, 4.4),
@@ -526,7 +506,6 @@ function constructRace() {
       id: r.character.id,
       root,
       model,
-      nameplate,
       glider,
       hover,
       starAura,
@@ -536,6 +515,7 @@ function constructRace() {
       source: "procedural",
     });
   }
+  syncOnlineRacerVisibility();
   const set = karts.slice();
   loadKartPack(set).then((status) => {
     if (set[0] !== karts[0]) return;
@@ -566,6 +546,35 @@ function constructRace() {
   syncPlayerViews();
 }
 const link = new GameLink({
+  pairedOnly: true,
+  onPairReady: () => {
+    if (!pairedControllerConnected) {
+      $("pair-status").textContent = "Ready · scan this screen with your controller.";
+      $("pair-status").dataset.connected = "false";
+    }
+  },
+  onPairController: ({ connected }) => {
+    pairedControllerConnected = !!connected;
+    if (pairedControllerConnected) {
+      connectedSlots.add(0);
+      $("pair-status").textContent = "Controller connected to this screen.";
+    } else {
+      connectedSlots.delete(0);
+      wheels[0].release();
+      latestRemoteInputs[0] = { live: false, gas: false, status: "Disconnected" };
+      $("pair-status").textContent = "Waiting for this screen’s controller.";
+    }
+    $("pair-status").dataset.connected = String(pairedControllerConnected);
+    $("connection").textContent = pairedControllerConnected
+      ? `SCREEN PAIRED · ONLINE ${onlineCount}/8`
+      : `SCAN THIS SCREEN TO PAIR · ONLINE ${onlineCount}/8`;
+    syncPlayerViews();
+  },
+  onPairError: ({ reason }) => {
+    $("pair-status").textContent = reason === "screen-already-paired"
+      ? "This screen already has a controller."
+      : "Could not create this screen’s private link.";
+  },
   onOrientation: (sample, slot) => {
     if (!Number.isInteger(slot) || slot < 0 || slot >= wheels.length) return;
     usingPhone = true;
@@ -607,19 +616,27 @@ const link = new GameLink({
     onlineCount = onlineRoster.length || 1;
     onlineOccupiedCharacters = new Map(onlineRoster.filter(p => p.character).map(p => [p.character, p]));
     const ownPlayer = onlineRoster.find(p => p.id === link.socket.id);
+    let characterChanged = false;
     if (ownPlayer?.character && ownPlayer.character !== selected) {
       selected = ownPlayer.character;
+      link.raceCharacter = selected;
+      characterChanged = true;
       $("chosen").textContent = (CHARACTERS.find(c => c.id === selected)?.name || selected).toUpperCase();
-      constructRace();
     }
+    if (ownPlayer?.character) link.raceCharacter = ownPlayer.character;
+    const firstRoomRoster = !onlineRoomJoined;
+    onlineRoomJoined = true;
+    if (firstRoomRoster || characterChanged) constructRace();
+    syncSelectedCharacter();
     refreshCharacterAvailability();
     $("race-status").textContent = `ROOM ${payload.room} · ${onlineCount}/${payload.max} DRIVERS`;
     for (const player of payload.players || []) {
       if (player.id === link.socket.id) continue;
-      if (player.state) upsertOnlinePlayer({ id: player.id, name: player.name, ...player.state });
+      upsertOnlinePlayer({ id: player.id, name: player.name, ...(player.state || {}), character: player.character });
     }
     for (const id of onlinePlayers.keys())
       if (!(payload.players || []).some(player => player.id === id)) removeOnlinePlayer(id);
+    syncOnlineRacerVisibility();
   },
   onRaceState: (state) => {
     if (state.left) { removeOnlinePlayer(state.id); return; }
@@ -636,13 +653,22 @@ const link = new GameLink({
   onRaceCharacterError: (payload) => {
     if (payload.assigned && payload.assigned !== selected) {
       selected = payload.assigned;
+      link.raceCharacter = selected;
       $("chosen").textContent = (CHARACTERS.find(c => c.id === selected)?.name || selected).toUpperCase();
+      syncSelectedCharacter();
       constructRace();
     }
     $("race-status").textContent = `${payload.character?.toUpperCase() || "CHARACTER"} TAKEN BY ${payload.occupiedBy || "ANOTHER PLAYER"}`;
     refreshCharacterAvailability();
   },
   onPresence: (p) => {
+    if (link.pairedOnly) {
+      $("connection").textContent = pairedControllerConnected
+        ? `SCREEN PAIRED · ONLINE ${onlineCount}/8`
+        : `SCAN THIS SCREEN TO PAIR · ONLINE ${onlineCount}/8`;
+      syncPlayerViews();
+      return;
+    }
     const nextSlots = new Set((p.slots || [])
       .filter((entry) => entry.occupied && entry.slot >= 0 && entry.slot < wheels.length)
       .map((entry) => entry.slot));
@@ -661,6 +687,20 @@ const link = new GameLink({
     sendProfile();
   },
 });
+const pairToken = link.createPairing();
+fetch(`/api/pairing?token=${encodeURIComponent(pairToken)}`, { cache: "no-store" })
+  .then((response) => {
+    if (!response.ok) throw new Error("Could not load pairing code");
+    return response.json();
+  })
+  .then(({ qr }) => {
+    $("pair-qr").src = qr;
+    if (!pairedControllerConnected) {
+      $("pair-status").textContent = "Ready · scan this screen with your controller.";
+      $("pair-status").dataset.connected = "false";
+    }
+  })
+  .catch(() => { $("pair-status").textContent = "Screen code unavailable · reload to try again."; });
 function connectOnlineRoom() {
   const room = $("race-room").value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24) || onlineRoomCode;
   onlineRoomCode = room;
@@ -770,6 +810,13 @@ function refreshCharacterAvailability() {
     el.classList.toggle("taken", unavailable);
   });
 }
+function syncSelectedCharacter() {
+  document.querySelectorAll('.character').forEach((el, i) => {
+    const isSelected = CHARACTERS[i].id === selected;
+    el.classList.toggle('selected', isSelected);
+    el.setAttribute('aria-pressed', String(isSelected));
+  });
+}
 function chooseDriver(index) {
   if (race.state !== 'ready' || starting) return;
   const c=CHARACTERS[(index+CHARACTERS.length)%CHARACTERS.length];
@@ -781,10 +828,7 @@ function chooseDriver(index) {
   }
   selected=c.id;
   link.selectRaceCharacter(selected);
-  document.querySelectorAll('.character').forEach((el,i)=>{
-    el.classList.toggle('selected',CHARACTERS[i].id===selected);
-    el.setAttribute('aria-pressed',String(CHARACTERS[i].id===selected));
-  });
+  syncSelectedCharacter();
   $('chosen').textContent=c.name;
   constructRace();
   audio.ui('cursor');

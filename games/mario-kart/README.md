@@ -11,10 +11,13 @@ npm ci
 npm start
 ```
 
-Open the launcher, scan its QR code with a phone on the same Wi-Fi, enable motion
-and select the first tile. Hold the remote sideways: **2** accelerates, **1**
-brakes, **A** drifts and **crosspad right** uses an item. Choose a driver with the
-crosspad and press **2**, choose the lap count, then press **2** again to race.
+Open the Mario Kart screen on each player's display. Use **INVITE** to share the
+same room link with the other screens. Each player then scans the QR shown on
+their own screen with a second phone; that remote controls only the screen that
+made the QR. The room assigns each player a character that no one else has.
+Hold the remote sideways: **2** accelerates, **1** brakes, **A** drifts and
+**crosspad right** uses an item. Select the lap count and start from that
+player's screen.
 
 See the main README for [requirements and setup](../../README.md#quick-start),
 [all controls](#controls) and
@@ -54,10 +57,12 @@ pauses the race; reconnect and press **2 / Enter** to resume.
 Drifting builds blue, orange, then purple sparks; release it for a mini-turbo.
 Item boxes award power-ups, coins raise top speed, and ramps deploy the glider
 automatically. The leaderboard appears after the finish cue, with the race
-continuing behind it. Mario Kart supports up to **eight phone drivers**. Each
-connected phone gets a distinct character and its own split-screen camera;
-empty slots are driven by the CPU. With eight phones connected, every character
-is human-driven.
+continuing behind it. Mario Kart supports up to **eight player screens**, each
+paired with one separate phone remote and a full-screen camera. Character
+choices are reserved in the room and marked unavailable on other screens. Cars
+start in distinct grid positions. Floating nameplates are removed to keep the
+course view clear; CPU racers use only characters that are not claimed by a
+player in the room.
 
 
 ## What comes with the repository

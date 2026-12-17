@@ -91,9 +91,8 @@ export function rollItem(position, rng = Math.random) {
   }
   return "mushroom";
 }
-function makeRacer(character, i) {
-  const grid = i,
-    progress = -8 - Math.floor(grid / 2) * 6 - (grid % 2) * 0.5,
+function makeRacer(character, i, grid = i) {
+  const progress = -8 - Math.floor(grid / 2) * 6 - (grid % 2) * 0.5,
     p = surfaceAt(progress, grid % 2 ? 3 : -3);
   return {
     id: i,
@@ -140,7 +139,7 @@ function makeRacer(character, i) {
   };
 }
 export class Race {
-  constructor({ seed = 381, character = "mario", laps = 3, onEvent = () => {} } = {}) {
+  constructor({ seed = 381, character = "mario", laps = 3, onlineGrid = false, onEvent = () => {} } = {}) {
     this.laps = laps === 1 ? 1 : 3;
     this.finishedAt = null;
     this.seed = seed;
@@ -152,7 +151,11 @@ export class Race {
     this.accumulator = 0;
     const chosen = CHARACTERS.find((c) => c.id === character) || CHARACTERS[0];
     const order = [chosen, ...CHARACTERS.filter((c) => c.id !== chosen.id)];
-    this.racers = order.slice(0, 8).map(makeRacer);
+    this.racers = order.slice(0, 8).map((driver, id) => makeRacer(
+      driver,
+      id,
+      onlineGrid ? Math.max(0, CHARACTERS.findIndex((entry) => entry.id === driver.id)) : id,
+    ));
     this.player = this.racers[0];
     this.objects = [];
     this.nextId = 1;

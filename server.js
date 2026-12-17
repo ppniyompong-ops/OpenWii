@@ -108,14 +108,20 @@ const controllerUrl = publicBaseUrl
   : `${scheme}://${lanIp}:${PORT}/controller`;
 
 // The PC client fetches this to render a scannable join code.
-app.get('/api/pairing', async (_req, res) => {
+app.get('/api/pairing', async (req, res) => {
   try {
-    const qr = await QRCode.toDataURL(controllerUrl, {
+    const pairToken = String(req.query.token || '').trim();
+    if (pairToken && !/^[a-f0-9]{32}$/i.test(pairToken))
+      return res.status(400).json({ error: 'Invalid pairing token' });
+    const url = new URL(controllerUrl);
+    if (pairToken) url.searchParams.set('pair', pairToken);
+    res.set('Cache-Control', 'no-store, max-age=0');
+    const qr = await QRCode.toDataURL(url.href, {
       margin: 1,
       width: 320,
       color: { dark: '#0b0e14', light: '#ffffff' },
     });
-    res.json({ url: controllerUrl, qr });
+    res.json({ url: url.href, qr });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -131,6 +137,12 @@ const io = new Server(server, {
 
 /** socket.id → 'game' | 'controller' */
 const roles = new Map();
+const pairedControllerSockets = new Set();
+const pairTokenByController = new Map();
+const pairedGameByController = new Map();
+const controllerByPairedGame = new Map();
+const pairTokenByGame = new Map();
+const gameByPairToken = new Map();
 
 function countOf(role) {
   let n = 0;
@@ -180,14 +192,73 @@ function emitRaceRoster(room) {
 
 
 function broadcastPresence() {
+  let unpairedControllers = 0;
+  for (const [id, role] of roles)
+    if (role === 'controller' && !pairedControllerSockets.has(id)) unpairedControllers += 1;
   io.emit('presence', {
     game: countOf('game'),
-    controller: countOf('controller'),
+    controller: unpairedControllers,
     slots: slots.map((id, i) => ({ slot: i, occupied: id !== null })),
   });
 }
 
+function unbindPairedController(controllerId, notifyController = true) {
+  const gameId = pairedGameByController.get(controllerId);
+  if (!gameId) return;
+  pairedGameByController.delete(controllerId);
+  if (controllerByPairedGame.get(gameId) === controllerId)
+    controllerByPairedGame.delete(gameId);
+  io.sockets.sockets.get(gameId)?.emit('pair-controller', { connected: false });
+  if (notifyController)
+    io.sockets.sockets.get(controllerId)?.emit('pair-status', { connected: false });
+}
+
+function bindPairedController(controllerId, gameId) {
+  const controller = io.sockets.sockets.get(controllerId);
+  const game = io.sockets.sockets.get(gameId);
+  if (!controller || !game || roles.get(controllerId) !== 'controller' || roles.get(gameId) !== 'game') return false;
+  if (controllerByPairedGame.has(gameId) && controllerByPairedGame.get(gameId) !== controllerId) {
+    controller.emit('pair-error', { reason: 'screen-already-paired' });
+    return false;
+  }
+  pairedGameByController.set(controllerId, gameId);
+  controllerByPairedGame.set(gameId, controllerId);
+  controller.emit('slot', { slot: 0, paired: true });
+  controller.emit('pair-status', { connected: true });
+  game.emit('pair-controller', { connected: true });
+  return true;
+}
+
+function clearGamePairing(gameId) {
+  const token = pairTokenByGame.get(gameId);
+  const controllerId = controllerByPairedGame.get(gameId);
+  if (controllerId) unbindPairedController(controllerId);
+  if (token) gameByPairToken.delete(token);
+  pairTokenByGame.delete(gameId);
+}
+
 io.on('connection', (socket) => {
+  socket.on('pair-create', (payload = {}) => {
+    if (roles.get(socket.id) !== 'game') return;
+    const token = String(payload && typeof payload === 'object' ? payload.token || '' : '').trim().toLowerCase();
+    if (!/^[a-f0-9]{32}$/.test(token)) {
+      socket.emit('pair-error', { reason: 'invalid-token' });
+      return;
+    }
+    const claimedBy = gameByPairToken.get(token);
+    if (claimedBy && claimedBy !== socket.id) {
+      socket.emit('pair-error', { reason: 'token-in-use' });
+      return;
+    }
+    clearGamePairing(socket.id);
+    pairTokenByGame.set(socket.id, token);
+    gameByPairToken.set(token, socket.id);
+    socket.emit('pair-ready', { token });
+    const waiting = [...pairTokenByController.entries()].find(([controllerId, value]) =>
+      value === token && pairedControllerSockets.has(controllerId) && !pairedGameByController.has(controllerId));
+    if (waiting) bindPairedController(waiting[0], socket.id);
+  });
+
   socket.on("race-join", (payload = {}) => {
     if (roles.get(socket.id) !== "game") return;
     const room = String(payload.room || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24);
@@ -261,12 +332,33 @@ io.on('connection', (socket) => {
     });
   });
 
-  socket.on('register', (role) => {
+  socket.on('register', (registration) => {
+    const details = registration && typeof registration === 'object' ? registration : {};
+    const role = typeof registration === 'string' ? registration : details.role;
     if (role !== 'game' && role !== 'controller') return;
     roles.set(socket.id, role);
-    socket.join(role);
 
     if (role === 'controller') {
+      const pairToken = String(details.pairToken || '').trim().toLowerCase();
+      if (pairToken) {
+        pairedControllerSockets.add(socket.id);
+        if (!/^[a-f0-9]{32}$/.test(pairToken)) {
+          socket.emit('pair-error', { reason: 'invalid-token' });
+          broadcastPresence();
+          return;
+        }
+        pairTokenByController.set(socket.id, pairToken);
+        const gameId = gameByPairToken.get(pairToken);
+        if (gameId) {
+          if (bindPairedController(socket.id, gameId))
+            console.log(`[io] remote paired to screen (${socket.id})`);
+        } else {
+          socket.emit('pair-status', { connected: false });
+        }
+        broadcastPresence();
+        return;
+      }
+      socket.join(role);
       const slot = assignSlot(socket.id);
       if (slot === -1) {
         socket.emit('slot-denied', { reason: 'all player slots full', max: MAX_PLAYERS });
@@ -276,6 +368,7 @@ io.on('connection', (socket) => {
       socket.emit('slot', { slot });
       console.log(`[io] controller connected as player ${slot + 1} (${socket.id})`);
     } else {
+      socket.join(role);
       console.log(`[io] game connected (${socket.id})`);
     }
     broadcastPresence();
@@ -296,16 +389,37 @@ io.on('connection', (socket) => {
   // connects, commands work, and the blade simply never moves. The payload is
   // ~100 bytes at 60Hz; the rate cap on the sender is the real backpressure.
   socket.on('orientation', (data) => {
+    if (pairedControllerSockets.has(socket.id)) return;
     socket.to('game').emit('orientation', { ...data, slot: slotOf(socket.id) });
   });
 
+  socket.on('paired-orientation', (data) => {
+    const gameId = pairedGameByController.get(socket.id);
+    if (gameId && data && typeof data === 'object')
+      io.to(gameId).emit('paired-orientation', { ...data, slot: 0 });
+  });
+
   socket.on('motion', (data) => {
+    if (pairedControllerSockets.has(socket.id)) return;
     socket.to('game').emit('motion', { ...data, slot: slotOf(socket.id) });
+  });
+
+  socket.on('paired-motion', (data) => {
+    const gameId = pairedGameByController.get(socket.id);
+    if (gameId && data && typeof data === 'object')
+      io.to(gameId).emit('paired-motion', { ...data, slot: 0 });
   });
 
   // Phone → PC control actions: calibrate, start, pause, sensitivity nudges.
   socket.on('command', (data) => {
+    if (pairedControllerSockets.has(socket.id)) return;
     socket.to('game').emit('command', { ...data, slot: slotOf(socket.id) });
+  });
+
+  socket.on('paired-command', (data) => {
+    const gameId = pairedGameByController.get(socket.id);
+    if (gameId && data && typeof data === 'object')
+      io.to(gameId).emit('paired-command', { ...data, slot: 0 });
   });
 
   // PC → phone feedback: hits (haptics), score, game state.
@@ -323,6 +437,12 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('paired-feedback', (data) => {
+    if (roles.get(socket.id) !== 'game') return;
+    const controllerId = controllerByPairedGame.get(socket.id);
+    if (controllerId) io.to(controllerId).emit('paired-feedback', data);
+  });
+
   socket.on('disconnect', () => {
     const racePlayer = racePlayers.get(socket.id);
     if (racePlayer) {
@@ -331,6 +451,10 @@ io.on('connection', (socket) => {
       emitRaceRoster(racePlayer.room);
     }
     const role = roles.get(socket.id);
+    if (role === 'game') clearGamePairing(socket.id);
+    if (pairedControllerSockets.has(socket.id)) unbindPairedController(socket.id, false);
+    pairedControllerSockets.delete(socket.id);
+    pairTokenByController.delete(socket.id);
     roles.delete(socket.id);
     releaseSlot(socket.id);
     if (role) console.log(`[io] ${role} disconnected (${socket.id})`);

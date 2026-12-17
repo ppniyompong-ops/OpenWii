@@ -15,7 +15,17 @@
  * pairing and go solid on a slot.
  */
 
-const socket = io({ transports: ['websocket', 'polling'] });
+const pairToken = new URLSearchParams(location.search).get('pair');
+const socket = io({
+  transports: ['websocket', 'polling'],
+  ...(pairToken ? { query: { pair: pairToken } } : {}),
+});
+function sendRemote(event, payload) {
+  const pairedEvent = pairToken
+    ? ({ orientation: 'paired-orientation', motion: 'paired-motion', command: 'paired-command' }[event] || event)
+    : event;
+  socket.emit(pairedEvent, payload);
+}
 
 // Keep the remote fixed in place on iOS: block Safari's pinch-zoom gestures,
 // long-press callout, and accidental text selection while buttons are held.
@@ -26,6 +36,10 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('selectstart', (e) => e.preventDefault());
 
 const $ = (id) => document.getElementById(id);
+if (pairToken) {
+  document.querySelector('#gate .card h1').textContent = '🕹 Remote for this screen';
+  document.querySelector('#gate .card p').textContent = 'This remote controls only the screen that showed its QR. Choose motion steering or buttons only.';
+}
 const els = {
   net: $('net'), dotNet: $('dot-net'), hz: $('hz'), player: $('player'),
   gate: $('gate'), enable: $('enable'), buttonsOnly: $('buttons-only'),
@@ -63,7 +77,7 @@ function setSteeringMode(mode) {
   steeringMode = next;
   localStorage.setItem('openwii.steeringMode', steeringMode);
   updateSteeringUi();
-  if (socket.connected && wheelMode) socket.emit('command', { type: 'steering-mode', mode: steeringMode });
+  if (socket.connected && wheelMode) sendRemote('command', { type: 'steering-mode', mode: steeringMode });
 }
 updateSteeringUi();
 
@@ -146,18 +160,31 @@ function syncLeds() {
 }
 
 socket.on('connect', () => {
-  socket.emit('register', 'controller');
-  setNet('waiting for PC…', '');
+  socket.emit('register', pairToken ? { role: 'controller', pairToken } : 'controller');
+  if (!pairToken) setNet('waiting for PC…', '');
   syncLeds();
 });
 socket.on('disconnect', () => { setNet('disconnected', 'err'); gameConnected = false; syncLeds(); });
 socket.on('connect_error', () => setNet('server unreachable', 'err'));
 
 socket.on('presence', ({ game }) => {
-  gameConnected = game > 0;
-  setNet(gameConnected ? 'linked to PC' : 'waiting for PC…', gameConnected ? 'on' : '');
-  if (gameConnected) buzz(15);
+  if (!pairToken) {
+    gameConnected = game > 0;
+    setNet(gameConnected ? 'linked to PC' : 'waiting for PC…', gameConnected ? 'on' : '');
+    if (gameConnected) buzz(15);
+  }
   syncLeds();
+});
+socket.on('pair-status', ({ connected }) => {
+  gameConnected = !!connected;
+  setNet(connected ? 'paired to this screen' : 'waiting for this screen', connected ? 'on' : '');
+  syncLeds();
+});
+socket.on('pair-error', ({ reason }) => {
+  const message = reason === 'screen-already-paired'
+    ? 'screen already has a remote'
+    : reason === 'invalid-token' ? 'invalid screen code' : 'screen is not available';
+  setNet(message, 'err');
 });
 
 // Latency probe — echo straight back. The PC times the round trip, because a
@@ -176,7 +203,7 @@ socket.on('slot-denied', ({ max }) => {
 });
 
 // Game feedback lands in the hand: haptics + the speaker grille lighting up.
-socket.on('feedback', (msg) => {
+function handleFeedback(msg) {
   if (msg.type === 'slice') {
     buzz(msg.combo > 2 ? [12, 18, 22] : 18);
     speakerTalk();
@@ -190,7 +217,9 @@ socket.on('feedback', (msg) => {
   } else if (msg.type === 'launch') {
     speakerTalk(120);
   }
-});
+}
+socket.on('feedback', handleFeedback);
+socket.on('paired-feedback', handleFeedback);
 
 // ── Sensor plumbing ────────────────────────────────────────────────────────
 let latest = null;      // newest orientation sample, flushed rate-capped
@@ -245,7 +274,7 @@ function flush() {
   const now = performance.now();
   if (now - lastEmit < MIN_EMIT_MS) return;
   lastEmit = now;
-  socket.emit('orientation', { ...latest, motion, t: now, ...(wheelMode ? { buttons: { ...heldButtons } } : {}) });
+  sendRemote('orientation', { ...latest, motion, t: now, ...(wheelMode ? { buttons: { ...heldButtons } } : {}) });
   sent += 1;
 }
 
@@ -449,7 +478,7 @@ async function activateMotion() {
     keepAwake();
     lockUpright();
     // Zero the mapping the moment the sword goes live.
-    socket.emit('command', { type: 'calibrate' });
+    sendRemote('command', { type: 'calibrate' });
   } catch (err) {
     els.enable.disabled = false;
     setNet(err.message, 'err');
@@ -479,16 +508,16 @@ function onPress(el, fn, pattern = 10) {
 }
 
 /* Legacy controls remain unchanged outside the wheel channel. */
-onPress(els.btnA, () => { socket.emit('command', { type: 'button', button: 'A' }); pSound('click'); }, 12);
-onPress(els.btnB, () => socket.emit('command', { type: 'button', button: 'B' }), 10);
+onPress(els.btnA, () => { sendRemote('command', { type: 'button', button: 'A' }); pSound('click'); }, 12);
+onPress(els.btnB, () => sendRemote('command', { type: 'button', button: 'B' }), 10);
 // HOME does what it did on the console: back to the menu.
-onPress(els.btnHome, () => socket.emit('command', { type: 'button', button: 'B' }), 10);
-onPress(els.btnMinus, () => socket.emit('command', { type: 'speed', factor: 1 / 1.12 }), 6);
+onPress(els.btnHome, () => sendRemote('command', { type: 'button', button: 'B' }), 10);
+onPress(els.btnMinus, () => sendRemote('command', { type: 'speed', factor: 1 / 1.12 }), 6);
 onPress(els.btnPlus, () => {
   if (wheelMode) setSteeringMode(steeringMode === 'tilt' ? 'buttons' : 'tilt');
-  else socket.emit('command', { type: 'speed', factor: 1.12 });
+  else sendRemote('command', { type: 'speed', factor: 1.12 });
 }, 6);
-onPress(els.btn1, () => socket.emit('command', { type: 'recentre' }), 8);
+onPress(els.btn1, () => sendRemote('command', { type: 'recentre' }), 8);
 onPress(els.btn2, () => els.sheet.classList.toggle('open'), 8);
 onPress(els.power, () => speakerTalk(250), [5, 30, 10]);
 for (const dp of document.querySelectorAll('.dp')) {
@@ -500,7 +529,7 @@ for (const dp of document.querySelectorAll('.dp')) {
 function clearWheelButtons() {
   for (const k of Object.keys(heldButtons)) delete heldButtons[k];
   heldPointers.clear();
-  if (socket.connected) socket.emit('command', { type: 'buttons', buttons: {} });
+  if (socket.connected) sendRemote('command', { type: 'buttons', buttons: {} });
 }
 function layoutWheelRemote() {
   if (!wheelMode) return;
@@ -538,13 +567,15 @@ function setWheelMode(on) {
     screen.orientation?.lock?.('portrait').catch(() => {});
   }
 }
-socket.on('feedback', msg => {
+function handleControllerProfile(msg) {
   if (msg.type === 'controller-profile' && msg.profile === 'wheel') {
     wheelModeUntil = performance.now() + 2500; setWheelMode(true);
-    if (socket.connected) socket.emit('command', { type: 'steering-mode', mode: steeringMode });
+    if (socket.connected) sendRemote('command', { type: 'steering-mode', mode: steeringMode });
   }
   if (msg.type === 'controller-profile' && msg.profile === 'default') setWheelMode(false);
-});
+}
+socket.on('feedback', handleControllerProfile);
+socket.on('paired-feedback', handleControllerProfile);
 const wheelBindings = [[els.btnA, 'A'], [els.btnB, 'B'], [els.btn1, '1'], [els.btn2, '2'],
   [els.steerLeft, 'left'], [els.steerRight, 'right'], [els.useItem, 'B'],
   [document.querySelector('.dp.u'), 'up'], [document.querySelector('.dp.d'), 'down'],
@@ -564,29 +595,29 @@ for (const [el, button] of wheelBindings) {
       const x=b.x+b.width/2-d.x-d.width/2, y=b.y+b.height/2-d.y-d.height/2;
       menuDirection=Math.abs(x)>Math.abs(y)?(x<0?'left':'right'):(y<0?'up':'down');
     }
-    socket.emit('command', { type: 'button', button, menuDirection, pressed: true }); buzz(8);
+    sendRemote('command', { type: 'button', button, menuDirection, pressed: true }); buzz(8);
   });
   const release = e => {
     const key = heldPointers.get(e.pointerId); if (!key) return;
     heldPointers.delete(e.pointerId);
     heldButtons[key] = [...heldPointers.values()].includes(key);
-    if (!heldButtons[key]) socket.emit('command', { type: 'button-up', button: key });
+    if (!heldButtons[key]) sendRemote('command', { type: 'button-up', button: key });
   };
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(event, release);
 }
 els.btnHome.addEventListener('pointerdown', e => {
   if (!wheelMode) return; e.preventDefault(); clearWheelButtons();
-  socket.emit('command', { type: 'home' }); setWheelMode(false);
+  sendRemote('command', { type: 'home' }); setWheelMode(false);
 });
 els.btnMinus.addEventListener('pointerdown', e => {
-  if (!wheelMode) return; e.preventDefault(); socket.emit('command', { type: 'recentre' });
+  if (!wheelMode) return; e.preventDefault(); sendRemote('command', { type: 'recentre' });
 });
 window.addEventListener('blur', clearWheelButtons);
 document.addEventListener('visibilitychange', () => { if (document.hidden) clearWheelButtons(); });
 socket.on('disconnect', () => { clearWheelButtons(); setWheelMode(false); });
 setInterval(() => {
   if (wheelMode && performance.now() > wheelModeUntil) setWheelMode(false);
-  if (wheelMode && socket.connected) socket.emit('command', { type: 'buttons', buttons: { ...heldButtons } });
+  if (wheelMode && socket.connected) sendRemote('command', { type: 'buttons', buttons: { ...heldButtons } });
 }, 150);
 
 // Tap outside the sheet to close it.
